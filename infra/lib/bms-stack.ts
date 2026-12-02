@@ -1,0 +1,340 @@
+import * as cdk from 'aws-cdk-lib';
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as iot from 'aws-cdk-lib/aws-iot';
+import * as timestream from 'aws-cdk-lib/aws-timestream';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
+import * as sfn from 'aws-cdk-lib/aws-stepfunctions';
+import * as tasks from 'aws-cdk-lib/aws-stepfunctions-tasks';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
+import * as snsSubscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
+import * as apigateway from 'aws-cdk-lib/aws-apigatewayv2';
+import * as apigatewayIntegrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as lakeformation from 'aws-cdk-lib/aws-lakeformation';
+import { Construct } from 'constructs';
+import * as path from 'path';
+
+export class BmsStack extends cdk.Stack {
+  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+    super(scope, id, props);
+
+    // ── DynamoDB ──────────────────────────────────────────────────────────
+    const sensorTable = new dynamodb.Table(this, 'SensorReadings', {
+      tableName: 'bms-sensor-readings',
+      partitionKey: { name: 'zoneId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'timestamp', type: dynamodb.AttributeType.NUMBER },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      stream: dynamodb.StreamViewType.NEW_AND_OLD_IMAGES,
+      timeToLiveAttribute: 'ttl',
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const connectionsTable = new dynamodb.Table(this, 'WsConnections', {
+      tableName: 'bms-ws-connections',
+      partitionKey: { name: 'connectionId', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const alertsTable = new dynamodb.Table(this, 'Alerts', {
+      tableName: 'bms-alerts',
+      partitionKey: { name: 'alertId', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'timestamp', type: dynamodb.AttributeType.NUMBER },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: 'ttl',
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const simStateTable = new dynamodb.Table(this, 'SimState', {
+      tableName: 'bms-sim-state',
+      partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // ── Timestream ────────────────────────────────────────────────────────
+    const tsDatabase = new timestream.CfnDatabase(this, 'TsDatabase', {
+      databaseName: 'bms',
+    });
+
+    const tsTable = new timestream.CfnTable(this, 'TsTable', {
+      databaseName: 'bms',
+      tableName: 'sensor_readings',
+      retentionProperties: {
+        memoryStoreRetentionPeriodInHours: '24',
+        magneticStoreRetentionPeriodInDays: '7',
+      },
+    });
+    tsTable.addDependency(tsDatabase);
+
+    // ── SNS + SQS ─────────────────────────────────────────────────────────
+    const alertDlq = new sqs.Queue(this, 'AlertDlq', {
+      queueName: 'bms-alert-dlq',
+      retentionPeriod: cdk.Duration.days(7),
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const alertQueue = new sqs.Queue(this, 'AlertQueue', {
+      queueName: 'bms-alert-queue',
+      visibilityTimeout: cdk.Duration.seconds(30),
+      deadLetterQueue: { queue: alertDlq, maxReceiveCount: 3 },
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const alertTopic = new sns.Topic(this, 'AlertTopic', {
+      topicName: 'bms-alerts',
+    });
+    alertTopic.addSubscription(new snsSubscriptions.SqsSubscription(alertQueue));
+
+    // ── S3 + Lake Formation ────────────────────────────────────────────────
+    const coldBucket = new s3.Bucket(this, 'ColdStorage', {
+      bucketName: `bms-cold-storage-${this.account}-${this.region}`,
+      versioned: false,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+    });
+
+    new lakeformation.CfnResource(this, 'LakeResource', {
+      resourceArn: coldBucket.bucketArn,
+      useServiceLinkedRole: true,
+    });
+
+    // ── Lambda shared env ─────────────────────────────────────────────────
+    const commonEnv = {
+      SENSOR_TABLE: sensorTable.tableName,
+      CONNECTIONS_TABLE: connectionsTable.tableName,
+      ALERTS_TABLE: alertsTable.tableName,
+      SIM_STATE_TABLE: simStateTable.tableName,
+      ALERT_TOPIC_ARN: alertTopic.topicArn,
+      TS_DATABASE: 'bms',
+      TS_TABLE: 'sensor_readings',
+      COLD_BUCKET: coldBucket.bucketName,
+    };
+
+    const backendCode = lambda.Code.fromAsset(path.join(__dirname, '../../backend/dist'));
+
+    // ── Lambdas ───────────────────────────────────────────────────────────
+    const simulatorFn = new lambda.Function(this, 'SimulatorFn', {
+      functionName: 'bms-simulator',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'simulator.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(10),
+      environment: commonEnv,
+    });
+
+    const iotIngestFn = new lambda.Function(this, 'IotIngestFn', {
+      functionName: 'bms-iot-ingest',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'iot-ingest.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(10),
+      environment: commonEnv,
+    });
+
+    const wsConnectFn = new lambda.Function(this, 'WsConnectFn', {
+      functionName: 'bms-ws-connect',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'ws-connect.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(5),
+      environment: commonEnv,
+    });
+
+    const wsDisconnectFn = new lambda.Function(this, 'WsDisconnectFn', {
+      functionName: 'bms-ws-disconnect',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'ws-disconnect.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(5),
+      environment: commonEnv,
+    });
+
+    const alertProcessorFn = new lambda.Function(this, 'AlertProcessorFn', {
+      functionName: 'bms-alert-processor',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'alert-processor.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(10),
+      environment: commonEnv,
+    });
+
+    const queryBedrockFn = new lambda.Function(this, 'QueryBedrockFn', {
+      functionName: 'bms-query-bedrock',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'query-bedrock.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(30),
+      environment: commonEnv,
+    });
+
+    const simStartFn = new lambda.Function(this, 'SimStartFn', {
+      functionName: 'bms-sim-start',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'sim-start.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(10),
+      environment: commonEnv,
+    });
+
+    const simStopFn = new lambda.Function(this, 'SimStopFn', {
+      functionName: 'bms-sim-stop',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'sim-stop.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(10),
+      environment: commonEnv,
+    });
+
+    // ── Step Functions ────────────────────────────────────────────────────
+    const generateReadings = new tasks.LambdaInvoke(this, 'GenerateReadings', {
+      lambdaFunction: simulatorFn,
+      resultPath: sfn.JsonPath.DISCARD,
+    });
+
+    const wait3s = new sfn.Wait(this, 'Wait3s', {
+      time: sfn.WaitTime.duration(cdk.Duration.seconds(3)),
+    });
+
+    const definition = generateReadings.next(wait3s).next(generateReadings);
+
+    const stateMachine = new sfn.StateMachine(this, 'SimulatorSFN', {
+      stateMachineName: 'bms-simulator',
+      definitionBody: sfn.DefinitionBody.fromChainable(definition),
+      stateMachineType: sfn.StateMachineType.EXPRESS,
+      timeout: cdk.Duration.hours(1),
+      logs: {
+        destination: new cdk.aws_logs.LogGroup(this, 'SfnLogs', {
+          logGroupName: '/aws/states/bms-simulator',
+          removalPolicy: cdk.RemovalPolicy.DESTROY,
+        }),
+        level: sfn.LogLevel.ERROR,
+        includeExecutionData: false,
+      },
+    });
+
+    // ── IAM grants ────────────────────────────────────────────────────────
+    sensorTable.grantReadWriteData(simulatorFn);
+    sensorTable.grantReadWriteData(iotIngestFn);
+    sensorTable.grantReadData(queryBedrockFn);
+    connectionsTable.grantReadWriteData(wsConnectFn);
+    connectionsTable.grantReadWriteData(wsDisconnectFn);
+    connectionsTable.grantReadWriteData(iotIngestFn);
+    alertsTable.grantReadWriteData(alertProcessorFn);
+    alertsTable.grantReadData(queryBedrockFn);
+    simStateTable.grantReadWriteData(simStartFn);
+    simStateTable.grantReadWriteData(simStopFn);
+    stateMachine.grantStartExecution(simStartFn);
+    stateMachine.grantExecution(simStopFn, 'states:StopExecution');
+    alertTopic.grantPublish(alertProcessorFn);
+
+    simulatorFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['iot:Publish'],
+      resources: ['*'],
+    }));
+
+    iotIngestFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['timestream:WriteRecords', 'timestream:DescribeEndpoints'],
+      resources: ['*'],
+    }));
+
+    queryBedrockFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['bedrock:InvokeModelWithResponseStream', 'bedrock:InvokeModel'],
+      resources: ['*'],
+    }));
+
+    iotIngestFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['execute-api:ManageConnections'],
+      resources: ['*'],
+    }));
+
+    simStartFn.addEnvironment('STATE_MACHINE_ARN', stateMachine.stateMachineArn);
+    simStopFn.addEnvironment('STATE_MACHINE_ARN', stateMachine.stateMachineArn);
+
+    // ── DynamoDB Stream → alert processor ────────────────────────────────
+    alertProcessorFn.addEventSource(new lambdaEventSources.DynamoEventSource(sensorTable, {
+      startingPosition: lambda.StartingPosition.TRIM_HORIZON,
+      batchSize: 10,
+      bisectBatchOnError: true,
+    }));
+
+    // ── IoT Core rule ─────────────────────────────────────────────────────
+    const iotRole = new iam.Role(this, 'IotRuleRole', {
+      assumedBy: new iam.ServicePrincipal('iot.amazonaws.com'),
+    });
+    iotIngestFn.grantInvoke(iotRole);
+
+    new iot.CfnTopicRule(this, 'SensorRule', {
+      ruleName: 'bms_sensor_ingest',
+      topicRulePayload: {
+        sql: "SELECT *, topic() as _topic FROM 'bms/+/sensors'",
+        awsIotSqlVersion: '2016-03-23',
+        actions: [{
+          lambda: { functionArn: iotIngestFn.functionArn },
+        }],
+        ruleDisabled: false,
+      },
+    });
+
+    iotIngestFn.addPermission('IotRuleInvoke', {
+      principal: new iam.ServicePrincipal('iot.amazonaws.com'),
+      sourceArn: `arn:aws:iot:${this.region}:${this.account}:rule/bms_sensor_ingest`,
+    });
+
+    // ── API Gateway WebSocket ─────────────────────────────────────────────
+    const wsApi = new apigateway.WebSocketApi(this, 'WsApi', {
+      apiName: 'bms-websocket',
+      connectRouteOptions: {
+        integration: new apigatewayIntegrations.WebSocketLambdaIntegration('WsConnect', wsConnectFn),
+      },
+      disconnectRouteOptions: {
+        integration: new apigatewayIntegrations.WebSocketLambdaIntegration('WsDisconnect', wsDisconnectFn),
+      },
+    });
+
+    const wsStage = new apigateway.WebSocketStage(this, 'WsStage', {
+      webSocketApi: wsApi,
+      stageName: 'prod',
+      autoDeploy: true,
+    });
+
+    iotIngestFn.addEnvironment('WS_ENDPOINT', wsStage.callbackUrl);
+
+    // ── API Gateway HTTP ──────────────────────────────────────────────────
+    const httpApi = new apigateway.HttpApi(this, 'HttpApi', {
+      apiName: 'bms-http',
+      corsPreflight: {
+        allowOrigins: ['*'],
+        allowMethods: [apigateway.CorsHttpMethod.ANY],
+        allowHeaders: ['*'],
+      },
+    });
+
+    httpApi.addRoutes({
+      path: '/simulate/start',
+      methods: [apigateway.HttpMethod.POST],
+      integration: new apigatewayIntegrations.HttpLambdaIntegration('SimStart', simStartFn),
+    });
+    httpApi.addRoutes({
+      path: '/simulate/stop',
+      methods: [apigateway.HttpMethod.POST],
+      integration: new apigatewayIntegrations.HttpLambdaIntegration('SimStop', simStopFn),
+    });
+    httpApi.addRoutes({
+      path: '/query',
+      methods: [apigateway.HttpMethod.POST],
+      integration: new apigatewayIntegrations.HttpLambdaIntegration('QueryBedrock', queryBedrockFn),
+    });
+
+    // ── Outputs ───────────────────────────────────────────────────────────
+    new cdk.CfnOutput(this, 'HttpApiUrl', { value: httpApi.apiEndpoint, exportName: 'BmsHttpApiUrl' });
+    new cdk.CfnOutput(this, 'WsApiUrl', { value: wsStage.url, exportName: 'BmsWsApiUrl' });
+    new cdk.CfnOutput(this, 'StateMachineArn', { value: stateMachine.stateMachineArn });
+    new cdk.CfnOutput(this, 'SensorTableName', { value: sensorTable.tableName });
+    new cdk.CfnOutput(this, 'TimestreamDatabase', { value: 'bms' });
+    new cdk.CfnOutput(this, 'ColdBucket', { value: coldBucket.bucketName });
+  }
+}

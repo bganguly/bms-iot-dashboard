@@ -1,0 +1,12 @@
+{
+  "name": "bms-iot-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["infra", "backend", "frontend"],
+  "scripts": {
+    "build:infra": "npm run build --workspace=infra",
+    "build:backend": "npm run build --workspace=backend",
+    "build:frontend": "npm run build --workspace=frontend",
+    "build": "npm run build:backend && npm run build:infra && npm run build:frontend"
+  }
+}
