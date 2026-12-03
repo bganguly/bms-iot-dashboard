@@ -1,7 +1,6 @@
 import * as cdk from 'aws-cdk-lib';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as iot from 'aws-cdk-lib/aws-iot';
-import * as timestream from 'aws-cdk-lib/aws-timestream';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as sfn from 'aws-cdk-lib/aws-stepfunctions';
@@ -13,7 +12,8 @@ import * as apigateway from 'aws-cdk-lib/aws-apigatewayv2';
 import * as apigatewayIntegrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as iam from 'aws-cdk-lib/aws-iam';
-import * as lakeformation from 'aws-cdk-lib/aws-lakeformation';
+import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import * as path from 'path';
 
@@ -55,21 +55,6 @@ export class BmsStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
-    // ── Timestream ────────────────────────────────────────────────────────
-    const tsDatabase = new timestream.CfnDatabase(this, 'TsDatabase', {
-      databaseName: 'bms',
-    });
-
-    const tsTable = new timestream.CfnTable(this, 'TsTable', {
-      databaseName: 'bms',
-      tableName: 'sensor_readings',
-      retentionProperties: {
-        memoryStoreRetentionPeriodInHours: '24',
-        magneticStoreRetentionPeriodInDays: '7',
-      },
-    });
-    tsTable.addDependency(tsDatabase);
-
     // ── SNS + SQS ─────────────────────────────────────────────────────────
     const alertDlq = new sqs.Queue(this, 'AlertDlq', {
       queueName: 'bms-alert-dlq',
@@ -90,6 +75,9 @@ export class BmsStack extends cdk.Stack {
     alertTopic.addSubscription(new snsSubscriptions.SqsSubscription(alertQueue));
 
     // ── S3 + Lake Formation ────────────────────────────────────────────────
+    // Lake Formation registration is done ONCE manually after first deploy:
+    //   aws lakeformation register-resource --resource-arn <coldBucket.bucketArn> --use-service-linked-role
+    // Not managed by CDK because CF cannot delete the SLR on rollback, blocking re-deploys.
     const coldBucket = new s3.Bucket(this, 'ColdStorage', {
       bucketName: `bms-cold-storage-${this.account}-${this.region}`,
       versioned: false,
@@ -97,9 +85,40 @@ export class BmsStack extends cdk.Stack {
       autoDeleteObjects: true,
     });
 
-    new lakeformation.CfnResource(this, 'LakeResource', {
-      resourceArn: coldBucket.bucketArn,
-      useServiceLinkedRole: true,
+    // ── Timestream for InfluxDB ───────────────────────────────────────────
+    const influxSecret = new secretsmanager.Secret(this, 'InfluxAdminPassword', {
+      secretName: 'bms-influxdb-admin-password',
+      generateSecretString: {
+        excludePunctuation: true,
+        passwordLength: 20,
+      },
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const vpc = ec2.Vpc.fromLookup(this, 'DefaultVpc', { isDefault: true });
+
+    const influxSg = new ec2.SecurityGroup(this, 'InfluxSg', {
+      vpc,
+      description: 'BMS InfluxDB — allow port 8086',
+      allowAllOutbound: true,
+    });
+    influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
+
+    const influxDb = new cdk.CfnResource(this, 'InfluxDb', {
+      type: 'AWS::TimestreamInfluxDB::DbInstance',
+      properties: {
+        Name: 'bms-influxdb',
+        DbInstanceType: 'db.influx.medium',
+        DbStorageType: 'InfluxIOIncluded3000IOPS',
+        AllocatedStorage: 20,
+        Organization: 'bms',
+        Bucket: 'sensor_readings',
+        Username: 'admin',
+        Password: influxSecret.secretValue.unsafeUnwrap(),
+        PubliclyAccessible: true,
+        VpcSubnetIds: vpc.publicSubnets.map(s => s.subnetId),
+        VpcSecurityGroupIds: [influxSg.securityGroupId],
+      },
     });
 
     // ── Lambda shared env ─────────────────────────────────────────────────
@@ -109,9 +128,9 @@ export class BmsStack extends cdk.Stack {
       ALERTS_TABLE: alertsTable.tableName,
       SIM_STATE_TABLE: simStateTable.tableName,
       ALERT_TOPIC_ARN: alertTopic.topicArn,
-      TS_DATABASE: 'bms',
-      TS_TABLE: 'sensor_readings',
       COLD_BUCKET: coldBucket.bucketName,
+      INFLUX_URL: cdk.Fn.select(0, cdk.Fn.split(',', cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString())),
+      INFLUX_TOKEN: '',
     };
 
     const backendCode = lambda.Code.fromAsset(path.join(__dirname, '../../backend/dist'));
@@ -119,7 +138,7 @@ export class BmsStack extends cdk.Stack {
     // ── Lambdas ───────────────────────────────────────────────────────────
     const simulatorFn = new lambda.Function(this, 'SimulatorFn', {
       functionName: 'bms-simulator',
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_22_X,
       handler: 'simulator.handler',
       code: backendCode,
       timeout: cdk.Duration.seconds(10),
@@ -128,7 +147,7 @@ export class BmsStack extends cdk.Stack {
 
     const iotIngestFn = new lambda.Function(this, 'IotIngestFn', {
       functionName: 'bms-iot-ingest',
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_22_X,
       handler: 'iot-ingest.handler',
       code: backendCode,
       timeout: cdk.Duration.seconds(10),
@@ -137,7 +156,7 @@ export class BmsStack extends cdk.Stack {
 
     const wsConnectFn = new lambda.Function(this, 'WsConnectFn', {
       functionName: 'bms-ws-connect',
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_22_X,
       handler: 'ws-connect.handler',
       code: backendCode,
       timeout: cdk.Duration.seconds(5),
@@ -146,7 +165,7 @@ export class BmsStack extends cdk.Stack {
 
     const wsDisconnectFn = new lambda.Function(this, 'WsDisconnectFn', {
       functionName: 'bms-ws-disconnect',
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_22_X,
       handler: 'ws-disconnect.handler',
       code: backendCode,
       timeout: cdk.Duration.seconds(5),
@@ -155,7 +174,7 @@ export class BmsStack extends cdk.Stack {
 
     const alertProcessorFn = new lambda.Function(this, 'AlertProcessorFn', {
       functionName: 'bms-alert-processor',
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_22_X,
       handler: 'alert-processor.handler',
       code: backendCode,
       timeout: cdk.Duration.seconds(10),
@@ -164,7 +183,7 @@ export class BmsStack extends cdk.Stack {
 
     const queryBedrockFn = new lambda.Function(this, 'QueryBedrockFn', {
       functionName: 'bms-query-bedrock',
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_22_X,
       handler: 'query-bedrock.handler',
       code: backendCode,
       timeout: cdk.Duration.seconds(30),
@@ -173,7 +192,7 @@ export class BmsStack extends cdk.Stack {
 
     const simStartFn = new lambda.Function(this, 'SimStartFn', {
       functionName: 'bms-sim-start',
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_22_X,
       handler: 'sim-start.handler',
       code: backendCode,
       timeout: cdk.Duration.seconds(10),
@@ -182,7 +201,7 @@ export class BmsStack extends cdk.Stack {
 
     const simStopFn = new lambda.Function(this, 'SimStopFn', {
       functionName: 'bms-sim-stop',
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_22_X,
       handler: 'sim-stop.handler',
       code: backendCode,
       timeout: cdk.Duration.seconds(10),
@@ -236,11 +255,6 @@ export class BmsStack extends cdk.Stack {
       resources: ['*'],
     }));
 
-    iotIngestFn.addToRolePolicy(new iam.PolicyStatement({
-      actions: ['timestream:WriteRecords', 'timestream:DescribeEndpoints'],
-      resources: ['*'],
-    }));
-
     queryBedrockFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['bedrock:InvokeModelWithResponseStream', 'bedrock:InvokeModel'],
       resources: ['*'],
@@ -270,7 +284,7 @@ export class BmsStack extends cdk.Stack {
     new iot.CfnTopicRule(this, 'SensorRule', {
       ruleName: 'bms_sensor_ingest',
       topicRulePayload: {
-        sql: "SELECT *, topic() as _topic FROM 'bms/+/sensors'",
+        sql: "SELECT * FROM 'bms/+/sensors'",
         awsIotSqlVersion: '2016-03-23',
         actions: [{
           lambda: { functionArn: iotIngestFn.functionArn },
@@ -334,7 +348,7 @@ export class BmsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'WsApiUrl', { value: wsStage.url, exportName: 'BmsWsApiUrl' });
     new cdk.CfnOutput(this, 'StateMachineArn', { value: stateMachine.stateMachineArn });
     new cdk.CfnOutput(this, 'SensorTableName', { value: sensorTable.tableName });
-    new cdk.CfnOutput(this, 'TimestreamDatabase', { value: 'bms' });
     new cdk.CfnOutput(this, 'ColdBucket', { value: coldBucket.bucketName });
+    new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString() });
   }
 }

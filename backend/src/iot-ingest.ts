@@ -1,12 +1,11 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, PutCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
-import { TimestreamWriteClient, WriteRecordsCommand } from '@aws-sdk/client-timestream-write';
 import { ApiGatewayManagementApiClient, PostToConnectionCommand } from '@aws-sdk/client-apigatewaymanagementapi';
+import { InfluxDB, Point } from '@influxdata/influxdb-client';
 import { SensorReading } from './shared/types';
 import { TTL_SECONDS } from './shared/constants';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-const ts = new TimestreamWriteClient({});
 
 export const handler = async (event: SensorReading & { _topic?: string }) => {
   const reading: SensorReading = {
@@ -26,15 +25,20 @@ export const handler = async (event: SensorReading & { _topic?: string }) => {
     Item: { ...reading, ttl },
   }));
 
-  await ts.send(new WriteRecordsCommand({
-    DatabaseName: process.env.TS_DATABASE!,
-    TableName: process.env.TS_TABLE!,
-    Records: [
-      { MeasureName: 'temperature', MeasureValue: String(reading.temperature), MeasureValueType: 'DOUBLE', Time: String(reading.timestamp) },
-      { MeasureName: 'co2', MeasureValue: String(reading.co2), MeasureValueType: 'BIGINT', Time: String(reading.timestamp) },
-      { MeasureName: 'humidity', MeasureValue: String(reading.humidity), MeasureValueType: 'DOUBLE', Time: String(reading.timestamp) },
-    ].map(r => ({ ...r, Dimensions: [{ Name: 'zoneId', Value: reading.zoneId }] })),
-  }));
+  if (process.env.INFLUX_URL && process.env.INFLUX_TOKEN) {
+    const influx = new InfluxDB({ url: `https://${process.env.INFLUX_URL}`, token: process.env.INFLUX_TOKEN });
+    const writeApi = influx.getWriteApi('bms', 'sensor_readings', 's');
+    const point = new Point('sensor')
+      .tag('zoneId', reading.zoneId)
+      .floatField('temperature', reading.temperature)
+      .intField('co2', reading.co2)
+      .floatField('humidity', reading.humidity)
+      .tag('hvacState', reading.hvacState)
+      .intField('occupancy', reading.occupancy ? 1 : 0)
+      .timestamp(new Date(reading.timestamp));
+    writeApi.writePoint(point);
+    await writeApi.close();
+  }
 
   if (process.env.WS_ENDPOINT) {
     const apigw = new ApiGatewayManagementApiClient({ endpoint: process.env.WS_ENDPOINT });
