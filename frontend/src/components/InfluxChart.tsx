@@ -121,16 +121,10 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
-  const domain = useMemo((): [number, number] => {
-    const realPts = rows.filter(p => p[metric] !== null);
-    if (!realPts.length) {
-      const now = Date.now();
-      return [now - (RANGE_MS[range] ?? RANGE_MS['1h']), now];
-    }
-    const tMin = realPts[0].ts;
-    const tMax = realPts[realPts.length - 1].ts;
-    return [tMin, tMax];
-  }, [rows, range, metric]);
+  const domain = useMemo(() => {
+    const now = Date.now();
+    return [now - (RANGE_MS[range] ?? RANGE_MS['1h']), now] as [number, number];
+  }, [range]);
 
   const btnBase: React.CSSProperties = {
     padding: '3px 10px', fontSize: '0.75rem', borderRadius: '5px',
