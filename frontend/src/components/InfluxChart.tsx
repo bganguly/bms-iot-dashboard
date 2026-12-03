@@ -7,6 +7,7 @@ type Metric = 'temperature' | 'co2' | 'humidity';
 type Range = '1h' | '6h' | '24h' | '7d';
 
 interface Row { time: string; temperature: number; co2: number; humidity: number }
+interface PlotRow { ts: number; temperature: number; co2: number; humidity: number }
 
 const METRIC_CONFIG: Record<Metric, { label: string; unit: string; color: string }> = {
   temperature: { label: 'Temperature', unit: '°C', color: '#f97316' },
@@ -26,7 +27,7 @@ interface Props { zoneId: string; apiUrl: string }
 export function InfluxChart({ zoneId, apiUrl }: Props) {
   const [metric, setMetric] = useState<Metric>('temperature');
   const [range, setRange]   = useState<Range>('1h');
-  const [rows, setRows]     = useState<Row[]>([]);
+  const [rows, setRows]     = useState<PlotRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError]   = useState('');
 
@@ -38,8 +39,10 @@ export function InfluxChart({ zoneId, apiUrl }: Props) {
       .then(r => r.ok ? r.json() : Promise.reject(r.statusText))
       .then((data: Row[]) => {
         setRows(data.map(r => ({
-          ...r,
-          time: new Date(r.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          ts: new Date(r.time).getTime(),
+          temperature: r.temperature,
+          co2: r.co2,
+          humidity: r.humidity,
         })));
       })
       .catch(e => {
@@ -50,6 +53,18 @@ export function InfluxChart({ zoneId, apiUrl }: Props) {
   }, [zoneId, range, apiUrl]);
 
   const cfg = METRIC_CONFIG[metric];
+
+  const tickFormatter = (ts: number) => {
+    const d = new Date(ts);
+    if (range === '7d' || range === '24h') {
+      return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' +
+             d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const domainMin = rows.length ? rows[0].ts : 'auto';
+  const domainMax = rows.length ? rows[rows.length - 1].ts : 'auto';
 
   const btnBase: React.CSSProperties = {
     padding: '3px 10px', fontSize: '0.75rem', borderRadius: '5px',
@@ -91,15 +106,16 @@ export function InfluxChart({ zoneId, apiUrl }: Props) {
         <ResponsiveContainer width="100%" height={200}>
           <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#1e3a5f" />
-            <XAxis dataKey="time" tick={{ fill: '#64748b', fontSize: 10 }} interval="preserveStartEnd" />
+            <XAxis dataKey="ts" type="number" scale="time" domain={[domainMin, domainMax]} tickFormatter={tickFormatter} tick={{ fill: '#64748b', fontSize: 10 }} interval="preserveStartEnd" />
             <YAxis tick={{ fill: '#64748b', fontSize: 10 }} unit={cfg.unit} width={48} />
             <Tooltip
               contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', fontSize: '0.75rem' }}
               labelStyle={{ color: '#94a3b8' }}
               itemStyle={{ color: cfg.color }}
+              labelFormatter={(ts: number) => new Date(ts).toLocaleString()}
               formatter={(v: number) => [`${v.toFixed(1)} ${cfg.unit}`, cfg.label]}
             />
-            <Line type="monotone" dataKey={metric} stroke={cfg.color} dot={false} strokeWidth={2} />
+            <Line type="monotone" dataKey={metric} stroke={cfg.color} dot={false} strokeWidth={2} connectNulls={false} />
           </LineChart>
         </ResponsiveContainer>
       )}
