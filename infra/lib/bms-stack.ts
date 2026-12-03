@@ -12,8 +12,6 @@ import * as apigateway from 'aws-cdk-lib/aws-apigatewayv2';
 import * as apigatewayIntegrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as iam from 'aws-cdk-lib/aws-iam';
-import * as ec2 from 'aws-cdk-lib/aws-ec2';
-import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import * as path from 'path';
 
@@ -85,47 +83,6 @@ export class BmsStack extends cdk.Stack {
       autoDeleteObjects: true,
     });
 
-    // ── Timestream for InfluxDB ───────────────────────────────────────────
-    const influxSecret = new secretsmanager.Secret(this, 'InfluxAdminPassword', {
-      secretName: 'bms-influxdb-admin-password',
-      generateSecretString: {
-        excludePunctuation: true,
-        passwordLength: 20,
-      },
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-    });
-
-    const vpc = ec2.Vpc.fromLookup(this, 'DefaultVpc', { isDefault: true });
-
-    const influxSg = new ec2.SecurityGroup(this, 'InfluxSg', {
-      vpc,
-      description: 'BMS InfluxDB port 8086',
-      allowAllOutbound: true,
-    });
-    influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
-
-    const influxDb = new cdk.CfnResource(this, 'InfluxDb', {
-      type: 'AWS::Timestream::InfluxDBInstance',
-      properties: {
-        Name: 'bms-influxdb',
-        DbInstanceType: 'db.influx.medium',
-        DbStorageType: 'InfluxIOIncludedT1',
-        AllocatedStorage: 20,
-        Organization: 'bms',
-        Bucket: 'sensor-readings',
-        Username: 'admin',
-        Password: influxSecret.secretValue.unsafeUnwrap(),
-        PubliclyAccessible: true,
-        VpcSubnetIds: [
-          vpc.selectSubnets({
-            availabilityZones: ['us-east-1b', 'us-east-1c', 'us-east-1d'],
-          }).subnets[0].subnetId,
-        ],
-        VpcSecurityGroupIds: [influxSg.securityGroupId],
-      },
-    });
-    influxDb.node.addDependency(influxSecret);
-
     // ── Lambda shared env ─────────────────────────────────────────────────
     const commonEnv = {
       SENSOR_TABLE: sensorTable.tableName,
@@ -134,7 +91,6 @@ export class BmsStack extends cdk.Stack {
       SIM_STATE_TABLE: simStateTable.tableName,
       ALERT_TOPIC_ARN: alertTopic.topicArn,
       COLD_BUCKET: coldBucket.bucketName,
-      INFLUX_URL: cdk.Fn.join('', [cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString(), ':8086']),
     };
 
     const backendCode = lambda.Code.fromAsset(path.join(__dirname, '../../backend/dist'));
@@ -389,7 +345,5 @@ export class BmsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'StateMachineArn', { value: stateMachine.stateMachineArn });
     new cdk.CfnOutput(this, 'SensorTableName', { value: sensorTable.tableName });
     new cdk.CfnOutput(this, 'ColdBucket', { value: coldBucket.bucketName });
-    new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString() });
-    new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: cdk.Fn.getAtt('InfluxDb', 'InfluxAuthParametersSecretArn').toString() });
   }
 }
