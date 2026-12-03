@@ -138,34 +138,16 @@ _post_cdk() {
   printf '  InfluxDB  : %s\n' "$INFLUX_ENDPOINT"
 
   _STEP="InfluxDB token"
-  printf '\n==> Fetching InfluxDB write token...\n'
-  local INFLUX_CREDS INFLUX_USER INFLUX_PASS SESSION ORG_ID BUCKET_ID AUTH_PAYLOAD INFLUX_TOKEN
-  INFLUX_CREDS=$(aws secretsmanager get-secret-value \
+  printf '\n==> Fetching InfluxDB operator token (v3 Core)...\n'
+  local INFLUX_AUTH_JSON INFLUX_TOKEN
+  INFLUX_AUTH_JSON=$(aws secretsmanager get-secret-value \
     --secret-id "${INFLUX_AUTH_SECRET}" --region "${REGION}" \
     --query "SecretString" --output text)
-  INFLUX_USER=$(echo "${INFLUX_CREDS}" | python3 -c "import sys,json; print(json.load(sys.stdin)['username'])")
-  INFLUX_PASS=$(echo "${INFLUX_CREDS}" | python3 -c "import sys,json; print(json.load(sys.stdin)['password'])")
-
-  SESSION=$(curl -s -c - -XPOST "https://${INFLUX_ENDPOINT}:8086/api/v2/signin" \
-    -u "${INFLUX_USER}:${INFLUX_PASS}" | grep influxdb-oss-session | awk '{print $7}')
-  ORG_ID=$(curl -s "https://${INFLUX_ENDPOINT}:8086/api/v2/orgs" \
-    -H "Cookie: influxdb-oss-session=${SESSION}" \
-    | python3 -c "import sys,json; print(json.load(sys.stdin)['orgs'][0]['id'])")
-  BUCKET_ID=$(curl -s "https://${INFLUX_ENDPOINT}:8086/api/v2/buckets?org=bms" \
-    -H "Cookie: influxdb-oss-session=${SESSION}" \
-    | python3 -c "import sys,json; d=json.load(sys.stdin); print([b for b in d['buckets'] if b['name']=='sensor-readings'][0]['id'])")
-
-  AUTH_PAYLOAD=$(python3 -c "
-import json
-perm = lambda action: {'action': action, 'resource': {'type': 'buckets', 'id': '${BUCKET_ID}', 'orgID': '${ORG_ID}'}}
-print(json.dumps({'orgID': '${ORG_ID}', 'description': 'bms-iot-ingest-write', 'permissions': [perm('write'), perm('read')]}))
+  INFLUX_TOKEN=$(echo "${INFLUX_AUTH_JSON}" | python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+print(d.get('token') or d.get('password') or d.get('adminPassword') or '')
 ")
-
-  INFLUX_TOKEN=$(curl -s -XPOST "https://${INFLUX_ENDPOINT}:8086/api/v2/authorizations" \
-    -H "Cookie: influxdb-oss-session=${SESSION}" \
-    -H "Content-Type: application/json" \
-    --data "${AUTH_PAYLOAD}" \
-    | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
 
   _STEP="Anthropic key"
   printf '\n==> Setting ANTHROPIC_API_KEY on bms-query-bedrock...\n'
