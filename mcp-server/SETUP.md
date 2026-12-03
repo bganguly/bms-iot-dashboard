@@ -1,6 +1,6 @@
 # BMS MCP Server — Setup & Usage
 
-The MCP server is a Python stdio process that gives Claude (Claude Desktop or Kiro) live read access to the deployed AWS stack. Claude can call it as a tool mid-conversation — no copy-pasting of sensor data required.
+The MCP server is a Python stdio process that gives Claude live read access to the deployed AWS stack. Claude can call it as a tool mid-conversation — no copy-pasting of sensor data required.
 
 **Requires:** stack deployed via `./scripts/deploy.sh` and AWS credentials configured locally.
 
@@ -11,68 +11,21 @@ The MCP server is a Python stdio process that gives Claude (Claude Desktop or Ki
 - Python 3.9+
 - AWS credentials pointing at the deployed stack (`~/.aws/credentials` or env vars `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_REGION`)
 
-Install dependencies:
+Install dependencies (run from inside `mcp-server/`):
 
 ```bash
-cd mcp-server
 pip install -r requirements.txt
-```
-
----
-
-## Wiring into Claude Desktop
-
-Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (create the file if it does not exist):
-
-```json
-{
-  "mcpServers": {
-    "bms": {
-      "command": "python",
-      "args": ["/absolute/path/to/bms-iot-dashboard/mcp-server/server.py"],
-      "env": {
-        "AWS_REGION": "us-east-1",
-        "SENSOR_TABLE": "bms-sensor-readings",
-        "ALERTS_TABLE": "bms-alerts"
-      }
-    }
-  }
-}
-```
-
-Restart Claude Desktop. A hammer icon appears in the chat input when the server connects.
-
----
-
-## Wiring into Kiro
-
-Add to `.kiro/settings/mcp.json` inside the repo:
-
-```json
-{
-  "mcpServers": {
-    "bms": {
-      "command": "python",
-      "args": ["/absolute/path/to/bms-iot-dashboard/mcp-server/server.py"],
-      "env": {
-        "AWS_REGION": "us-east-1",
-        "SENSOR_TABLE": "bms-sensor-readings",
-        "ALERTS_TABLE": "bms-alerts"
-      }
-    }
-  }
-}
 ```
 
 ---
 
 ## Wiring into Claude Code CLI
 
-If you use Claude Code in the terminal rather than Claude Desktop, add the server to `~/.claude/settings.json`. Run this once — it merges the entry without touching anything else in the file:
+Run this once from inside `mcp-server/` — merges the entry into `~/.claude/settings.json` without touching anything else:
 
 ```bash
 python3 -c "
-import json, pathlib, sys
+import json, pathlib
 p = pathlib.Path.home() / '.claude' / 'settings.json'
 s = json.loads(p.read_text()) if p.exists() else {}
 s.setdefault('mcpServers', {})['bms'] = {
@@ -81,11 +34,59 @@ s.setdefault('mcpServers', {})['bms'] = {
     'env': {'AWS_REGION': 'us-east-1', 'SENSOR_TABLE': 'bms-sensor-readings', 'ALERTS_TABLE': 'bms-alerts'}
 }
 p.write_text(json.dumps(s, indent=2))
-print('Done —', p)
+print('Done -', p)
 "
 ```
 
-Run from inside `mcp-server/` so `$(pwd)` resolves to the correct absolute path. Start a new Claude Code session after running it — the CLI spawns `server.py` automatically at startup and the three tools become available.
+Start a new Claude Code session — the CLI spawns `server.py` automatically at startup and the three tools become available.
+
+---
+
+## Wiring into Claude Desktop
+
+Run this once from inside `mcp-server/` — merges the entry into `~/Library/Application Support/Claude/claude_desktop_config.json` (creates the file if it does not exist):
+
+```bash
+python3 -c "
+import json, pathlib
+p = pathlib.Path.home() / 'Library' / 'Application Support' / 'Claude' / 'claude_desktop_config.json'
+p.parent.mkdir(parents=True, exist_ok=True)
+s = json.loads(p.read_text()) if p.exists() else {}
+s.setdefault('mcpServers', {})['bms'] = {
+    'command': 'python',
+    'args': ['$(pwd)/server.py'],
+    'env': {'AWS_REGION': 'us-east-1', 'SENSOR_TABLE': 'bms-sensor-readings', 'ALERTS_TABLE': 'bms-alerts'}
+}
+p.write_text(json.dumps(s, indent=2))
+print('Done -', p)
+"
+```
+
+Restart Claude Desktop. A hammer icon appears in the chat input when the server connects.
+
+---
+
+## Wiring into Kiro
+
+Run this once from inside `mcp-server/` — merges the entry into `.kiro/settings/mcp.json` at the repo root (creates the file if it does not exist):
+
+```bash
+python3 -c "
+import json, pathlib
+p = pathlib.Path('$(pwd)').parent / '.kiro' / 'settings' / 'mcp.json'
+p.parent.mkdir(parents=True, exist_ok=True)
+s = json.loads(p.read_text()) if p.exists() else {}
+s.setdefault('mcpServers', {})['bms'] = {
+    'command': 'python',
+    'args': ['$(pwd)/server.py'],
+    'env': {'AWS_REGION': 'us-east-1', 'SENSOR_TABLE': 'bms-sensor-readings', 'ALERTS_TABLE': 'bms-alerts'}
+}
+p.write_text(json.dumps(s, indent=2))
+print('Done -', p)
+"
+```
+
+Reload the Kiro window after running.
 
 ---
 
@@ -101,7 +102,7 @@ Run from inside `mcp-server/` so `$(pwd)` resolves to the correct absolute path.
 
 ## Example conversation
 
-> **Simulator is running. Claude Desktop is open with the BMS server connected.**
+> **Simulator is running. BMS server connected.**
 
 ---
 
@@ -137,10 +138,7 @@ Three alerts in the last hour:
 
 ## Testing without a client
 
-You can smoke-test the server by piping a raw JSON-RPC call to stdin:
-
 ```bash
-cd mcp-server
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | python server.py
 ```
 
