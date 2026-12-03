@@ -65,6 +65,19 @@ aws lambda update-function-configuration --function-name bms-iot-ingest \
 aws lambda wait function-updated --function-name bms-iot-ingest --region "${REGION}"
 echo "  INFLUX_TOKEN set on bms-iot-ingest"
 
+CURRENT_ENV_INFLUX=$(aws lambda get-function-configuration --function-name bms-influx-history \
+  --region "${REGION}" --query "Environment.Variables" --output json)
+UPDATED_ENV_INFLUX=$(echo "${CURRENT_ENV_INFLUX}" | python3 -c "
+import sys,json
+env=json.load(sys.stdin)
+env['INFLUX_TOKEN']='${INFLUX_TOKEN}'
+print(json.dumps({'Variables':env}))
+")
+aws lambda update-function-configuration --function-name bms-influx-history \
+  --region "${REGION}" --environment "${UPDATED_ENV_INFLUX}" --query "LastUpdateStatus" --output text
+aws lambda wait function-updated --function-name bms-influx-history --region "${REGION}"
+echo "  INFLUX_TOKEN set on bms-influx-history"
+
 echo "==> Writing frontend .env.production..."
 cat > frontend/.env.production <<EOF
 VITE_API_URL=${HTTP_URL}

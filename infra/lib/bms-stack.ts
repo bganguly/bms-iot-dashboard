@@ -212,6 +212,15 @@ export class BmsStack extends cdk.Stack {
       environment: commonEnv,
     });
 
+    const influxHistoryFn = new lambda.Function(this, 'InfluxHistoryFn', {
+      functionName: 'bms-influx-history',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: 'influxdb-history.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(15),
+      environment: commonEnv,
+    });
+
     // ── Step Functions ────────────────────────────────────────────────────
     const generateReadings = new tasks.LambdaInvoke(this, 'GenerateReadings', {
       lambdaFunction: simulatorFn,
@@ -360,6 +369,11 @@ export class BmsStack extends cdk.Stack {
       path: '/query',
       methods: [apigateway.HttpMethod.POST],
       integration: new apigatewayIntegrations.HttpLambdaIntegration('QueryBedrock', queryBedrockFn),
+    });
+    httpApi.addRoutes({
+      path: '/readings/influx/{zoneId}',
+      methods: [apigateway.HttpMethod.GET],
+      integration: new apigatewayIntegrations.HttpLambdaIntegration('InfluxHistory', influxHistoryFn),
     });
 
     // ── Outputs ───────────────────────────────────────────────────────────

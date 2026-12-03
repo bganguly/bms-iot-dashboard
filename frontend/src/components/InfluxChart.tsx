@@ -1,0 +1,105 @@
+import { useState, useEffect } from 'react';
+import {
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
+} from 'recharts';
+
+type Metric = 'temperature' | 'co2' | 'humidity';
+type Range = '1h' | '6h' | '24h' | '7d';
+
+interface Row { time: string; temperature: number; co2: number; humidity: number }
+
+const METRIC_CONFIG: Record<Metric, { label: string; unit: string; color: string }> = {
+  temperature: { label: 'Temperature', unit: '°C', color: '#f97316' },
+  co2:         { label: 'CO₂',        unit: 'ppm', color: '#22d3ee' },
+  humidity:    { label: 'Humidity',   unit: '%',   color: '#a78bfa' },
+};
+
+const RANGES: { value: Range; label: string }[] = [
+  { value: '1h',  label: '1 h'  },
+  { value: '6h',  label: '6 h'  },
+  { value: '24h', label: '24 h' },
+  { value: '7d',  label: '7 d'  },
+];
+
+interface Props { zoneId: string; apiUrl: string }
+
+export function InfluxChart({ zoneId, apiUrl }: Props) {
+  const [metric, setMetric] = useState<Metric>('temperature');
+  const [range, setRange]   = useState<Range>('1h');
+  const [rows, setRows]     = useState<Row[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError]   = useState('');
+
+  useEffect(() => {
+    if (!apiUrl) return;
+    setLoading(true);
+    setError('');
+    fetch(`${apiUrl}/readings/influx/${encodeURIComponent(zoneId)}?range=${range}`)
+      .then(r => r.ok ? r.json() : Promise.reject(r.statusText))
+      .then((data: Row[]) => {
+        setRows(data.map(r => ({
+          ...r,
+          time: new Date(r.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        })));
+      })
+      .catch(e => setError(String(e)))
+      .finally(() => setLoading(false));
+  }, [zoneId, range, apiUrl]);
+
+  const cfg = METRIC_CONFIG[metric];
+
+  const btnBase: React.CSSProperties = {
+    padding: '3px 10px', fontSize: '0.75rem', borderRadius: '5px',
+    border: '1px solid #334155', cursor: 'pointer', fontWeight: 500,
+  };
+  const active: React.CSSProperties   = { background: '#1e3a5f', color: '#93c5fd', borderColor: '#3b82f6' };
+  const inactive: React.CSSProperties = { background: 'transparent', color: '#94a3b8' };
+
+  return (
+    <div style={{ background: '#1e293b', borderRadius: '12px', padding: '16px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+        <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#94a3b8' }}>
+          Zone {zoneId} — InfluxDB History
+        </span>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          {(Object.keys(METRIC_CONFIG) as Metric[]).map(m => (
+            <button key={m} style={{ ...btnBase, ...(metric === m ? active : inactive) }} onClick={() => setMetric(m)}>
+              {METRIC_CONFIG[m].label}
+            </button>
+          ))}
+          <div style={{ width: '1px', background: '#334155', margin: '0 2px' }} />
+          {RANGES.map(r => (
+            <button key={r.value} style={{ ...btnBase, ...(range === r.value ? active : inactive) }} onClick={() => setRange(r.value)}>
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading && <div style={{ textAlign: 'center', color: '#64748b', fontSize: '0.8rem', padding: '32px 0' }}>Loading…</div>}
+      {error   && <div style={{ textAlign: 'center', color: '#ef4444', fontSize: '0.8rem', padding: '32px 0' }}>{error}</div>}
+      {!loading && !error && rows.length === 0 && (
+        <div style={{ textAlign: 'center', color: '#64748b', fontSize: '0.8rem', padding: '32px 0' }}>
+          No data for this range — start the simulation to populate InfluxDB.
+        </div>
+      )}
+
+      {!loading && !error && rows.length > 0 && (
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#1e3a5f" />
+            <XAxis dataKey="time" tick={{ fill: '#64748b', fontSize: 10 }} interval="preserveStartEnd" />
+            <YAxis tick={{ fill: '#64748b', fontSize: 10 }} unit={cfg.unit} width={48} />
+            <Tooltip
+              contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', fontSize: '0.75rem' }}
+              labelStyle={{ color: '#94a3b8' }}
+              itemStyle={{ color: cfg.color }}
+              formatter={(v: number) => [`${v.toFixed(1)} ${cfg.unit}`, cfg.label]}
+            />
+            <Line type="monotone" dataKey={metric} stroke={cfg.color} dot={false} strokeWidth={2} />
+          </LineChart>
+        </ResponsiveContainer>
+      )}
+    </div>
+  );
+}
