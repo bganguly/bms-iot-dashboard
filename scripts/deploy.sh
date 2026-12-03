@@ -130,8 +130,35 @@ _post_cdk() {
   local OUTPUTS="$ROOT/infra/cdk-outputs.json"
   HTTP_URL=$(jq -r ".${STACK_NAME}.HttpApiUrl" "$OUTPUTS")
   WS_URL=$(jq -r ".${STACK_NAME}.WsApiUrl" "$OUTPUTS")
+  local INFLUX_ENDPOINT INFLUX_AUTH_SECRET
+  INFLUX_ENDPOINT=$(jq -r ".${STACK_NAME}.InfluxDbEndpoint" "$OUTPUTS")
+  INFLUX_AUTH_SECRET=$(jq -r ".${STACK_NAME}.InfluxAuthSecretArn" "$OUTPUTS")
   printf '  HTTP API  : %s\n' "$HTTP_URL"
   printf '  WS  API   : %s\n' "$WS_URL"
+  printf '  InfluxDB  : %s\n' "$INFLUX_ENDPOINT"
+
+  _STEP="InfluxDB token"
+  printf '\n==> Creating InfluxDB API token (v2 OSS)...\n'
+  local INFLUX_AUTH_JSON INFLUX_ADMIN_PASS INFLUX_TOKEN INFLUX_SESSION INFLUX_ORG_ID
+  INFLUX_AUTH_JSON=$(aws secretsmanager get-secret-value \
+    --secret-id "${INFLUX_AUTH_SECRET}" --region "${REGION}" \
+    --query "SecretString" --output text)
+  INFLUX_ADMIN_PASS=$(echo "${INFLUX_AUTH_JSON}" | python3 -c "
+import sys, json
+d = json.load(sys.stdin)
+print(d.get('password') or d.get('adminPassword') or '')
+")
+  local INFLUX_BASE="https://${INFLUX_URL}:8086"
+  INFLUX_SESSION=$(curl -si --max-time 20 -X POST "${INFLUX_BASE}/api/v2/signin" \
+    -u "admin:${INFLUX_ADMIN_PASS}" 2>&1 | grep -i "set-cookie" | sed 's/set-cookie: //' | sed 's/;.*//')
+  INFLUX_ORG_ID=$(curl -s --max-time 15 \
+    -H "Cookie: ${INFLUX_SESSION}" \
+    "${INFLUX_BASE}/api/v2/orgs" | python3 -c "import sys,json; print(json.load(sys.stdin)['orgs'][0]['id'])")
+  INFLUX_TOKEN=$(curl -s --max-time 15 -X POST \
+    -H "Cookie: ${INFLUX_SESSION}" -H "Content-Type: application/json" \
+    "${INFLUX_BASE}/api/v2/authorizations" \
+    -d "{\"orgID\":\"${INFLUX_ORG_ID}\",\"description\":\"bms-deploy-$(date +%s)\",\"permissions\":[{\"action\":\"write\",\"resource\":{\"type\":\"buckets\"}},{\"action\":\"read\",\"resource\":{\"type\":\"buckets\"}}]}" \
+    | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
 
   _STEP="Anthropic key"
   printf '\n==> Setting ANTHROPIC_API_KEY on bms-query-bedrock...\n'
@@ -158,6 +185,22 @@ print(json.dumps({'Variables':env}))
     printf '  WARN: ANTHROPIC_API_KEY not found in sibling .env files — /query will fail\n'
   fi
 
+  _STEP="set Lambda env"
+  for FN_NAME in bms-iot-ingest bms-influx-history; do
+    local CURRENT_ENV UPDATED_ENV
+    CURRENT_ENV=$(aws lambda get-function-configuration --function-name "$FN_NAME" \
+      --region "${REGION}" --query "Environment.Variables" --output json)
+    UPDATED_ENV=$(echo "${CURRENT_ENV}" | python3 -c "
+import sys,json
+env=json.load(sys.stdin)
+env['INFLUX_TOKEN']='${INFLUX_TOKEN}'
+print(json.dumps({'Variables':env}))
+")
+    aws lambda update-function-configuration --function-name "$FN_NAME" \
+      --region "${REGION}" --environment "${UPDATED_ENV}" --query "LastUpdateStatus" --output text
+    aws lambda wait function-updated --function-name "$FN_NAME" --region "${REGION}"
+    printf '  INFLUX_TOKEN set on %s\n' "$FN_NAME"
+  done
 }
 
 # ── Build + deploy frontend ───────────────────────────────────────────────────
@@ -209,7 +252,14 @@ _post_deploy_checks() {
     && _chk 2 "POST /simulate/start reachable" 1 "HTTP $_HTTP" \
     || _chk 2 "POST /simulate/start reachable" 0 "HTTP $_HTTP"
 
-  for FN_NAME in bms-iot-ingest bms-sim-start bms-sim-stop; do
+  local _INFLUX_HTTP
+  _INFLUX_HTTP=$(curl -sf -o /dev/null -w "%{http_code}" \
+    "${HTTP_URL}/readings/influx/A1?range=1h" --max-time 10 2>/dev/null || printf '000')
+  [[ "$_INFLUX_HTTP" == "200" ]] \
+    && _chk 3 "GET /readings/influx/A1 → 200" 1 \
+    || _chk 3 "GET /readings/influx/A1 → 200" 0 "HTTP $_INFLUX_HTTP"
+
+  for FN_NAME in bms-iot-ingest bms-influx-history bms-sim-start bms-sim-stop; do
     local _FN_STATE
     _FN_STATE=$(aws lambda get-function-configuration --function-name "$FN_NAME" \
       --region "$REGION" --query "State" --output text 2>/dev/null || printf 'Unknown')

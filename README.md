@@ -57,18 +57,16 @@ The time-series layer uses **`AWS::Timestream::InfluxDBInstance`** (single-node)
 
 `db.influx.medium` is the **only** available instance type for Timestream for InfluxDB. It bills **~$0.371/hr (~$268/mo)** continuously — there is no stop/start API and no scale-to-zero.
 
-**Current state (commit `528edee`):** InfluxDB has already been removed from `bms-stack.ts`. The code change alone does not stop billing — the live AWS instance keeps running until `cdk deploy` actually applies the diff and deletes it.
+When not actively using the demo, tear down the full stack to stop billing:
 
-**To stop billing now (without full teardown):**
+```bash
+./scripts/infra-down.sh
+```
+
+Redeploy when needed (~15 min):
 
 ```bash
 ./scripts/deploy.sh
 ```
 
-CDK will diff the live stack against the updated `bms-stack.ts`, see the InfluxDB resources gone, and delete the instance. The rest of the stack stays live.
-
-**To restore InfluxDB:** revert commit `528edee` and run `./scripts/deploy.sh` again.
-
-Do **not** delete the instance out-of-band (AWS console or CLI) while the stack is live — that causes CloudFormation drift and breaks the next `cdk deploy`.
-
-The rest of the demo (live zone tiles via WebSocket, NL query via Claude) continues to work without InfluxDB since those use DynamoDB. The history chart returns empty data.
+Do **not** delete resources individually via the AWS console or CLI — that causes CloudFormation drift and breaks the next `cdk deploy`.
