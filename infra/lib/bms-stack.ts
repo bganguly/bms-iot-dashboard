@@ -134,8 +134,7 @@ export class BmsStack extends cdk.Stack {
       SIM_STATE_TABLE: simStateTable.tableName,
       ALERT_TOPIC_ARN: alertTopic.topicArn,
       COLD_BUCKET: coldBucket.bucketName,
-      INFLUX_URL: cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString(),
-      INFLUX_TOKEN: '',
+      INFLUX_URL: cdk.Fn.join('', [cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString(), ':8086']),
     };
 
     const backendCode = lambda.Code.fromAsset(path.join(__dirname, '../../backend/dist'));

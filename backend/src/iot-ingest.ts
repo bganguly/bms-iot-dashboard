@@ -27,7 +27,7 @@ export const handler = async (event: SensorReading & { _topic?: string }) => {
 
   if (process.env.INFLUX_URL && process.env.INFLUX_TOKEN) {
     const influx = new InfluxDB({ url: `https://${process.env.INFLUX_URL}`, token: process.env.INFLUX_TOKEN });
-    const writeApi = influx.getWriteApi('bms', 'sensor_readings', 's');
+    const writeApi = influx.getWriteApi('bms', 'sensor-readings', 's');
     const point = new Point('sensor')
       .tag('zoneId', reading.zoneId)
       .floatField('temperature', reading.temperature)

@@ -26,12 +26,38 @@ INFLUX_AUTH_SECRET=$(jq -r ".${STACK_NAME}.InfluxAuthSecretArn" infra/cdk-output
 echo "  InfluxDB endpoint : ${INFLUX_ENDPOINT}"
 echo "  InfluxDB auth secret: ${INFLUX_AUTH_SECRET}"
 echo ""
-echo "NEXT STEP: Retrieve the operator token from InfluxDB UI at"
-echo "  https://${INFLUX_ENDPOINT}:8086"
-echo "or from Secrets Manager, then run:"
-echo "  aws lambda update-function-configuration \\"
-echo "    --function-name bms-iot-ingest --region $REGION \\"
-echo "    --environment 'Variables={INFLUX_TOKEN=<your-operator-token>}'"
+echo "==> Fetching InfluxDB write token and setting on Lambda..."
+INFLUX_CREDS=$(aws secretsmanager get-secret-value \
+  --secret-id "${INFLUX_AUTH_SECRET}" --region "${REGION}" \
+  --query "SecretString" --output text)
+INFLUX_USER=$(echo "${INFLUX_CREDS}" | python3 -c "import sys,json; print(json.load(sys.stdin)['username'])")
+INFLUX_PASS=$(echo "${INFLUX_CREDS}" | python3 -c "import sys,json; print(json.load(sys.stdin)['password'])")
+
+SESSION=$(curl -s -c - -XPOST "https://${INFLUX_ENDPOINT}:8086/api/v2/signin" \
+  -u "${INFLUX_USER}:${INFLUX_PASS}" | grep influxdb-oss-session | awk '{print $7}')
+ORG_ID=$(curl -s "https://${INFLUX_ENDPOINT}:8086/api/v2/orgs" \
+  -H "Cookie: influxdb-oss-session=${SESSION}" | python3 -c "import sys,json; print(json.load(sys.stdin)['orgs'][0]['id'])")
+BUCKET_ID=$(curl -s "https://${INFLUX_ENDPOINT}:8086/api/v2/buckets?org=bms" \
+  -H "Cookie: influxdb-oss-session=${SESSION}" | python3 -c "import sys,json; d=json.load(sys.stdin); print([b for b in d['buckets'] if b['name']=='sensor-readings'][0]['id'])")
+
+INFLUX_TOKEN=$(curl -s -XPOST "https://${INFLUX_ENDPOINT}:8086/api/v2/authorizations" \
+  -H "Cookie: influxdb-oss-session=${SESSION}" \
+  -H "Content-Type: application/json" \
+  --data "{\"orgID\":\"${ORG_ID}\",\"description\":\"bms-iot-ingest-write-$(date +%s)\",\"permissions\":[{\"action\":\"write\",\"resource\":{\"type\":\"buckets\",\"id\":\"${BUCKET_ID}\",\"orgID\":\"${ORG_ID}\"}},{\"action\":\"read\",\"resource\":{\"type\":\"buckets\",\"id\":\"${BUCKET_ID}\",\"orgID\":\"${ORG_ID}\"}}]}" \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+
+CURRENT_ENV=$(aws lambda get-function-configuration --function-name bms-iot-ingest \
+  --region "${REGION}" --query "Environment.Variables" --output json)
+UPDATED_ENV=$(echo "${CURRENT_ENV}" | python3 -c "
+import sys,json
+env=json.load(sys.stdin)
+env['INFLUX_TOKEN']='${INFLUX_TOKEN}'
+print(json.dumps({'Variables':env}))
+")
+aws lambda update-function-configuration --function-name bms-iot-ingest \
+  --region "${REGION}" --environment "${UPDATED_ENV}" --query "LastUpdateStatus" --output text
+aws lambda wait function-updated --function-name bms-iot-ingest --region "${REGION}"
+echo "  INFLUX_TOKEN set on bms-iot-ingest"
 
 echo "==> Writing frontend .env.production..."
 cat > frontend/.env.production <<EOF
