@@ -24,7 +24,18 @@ export function useWebSocket(url: string, onMessage: MessageHandler) {
 
   useEffect(() => {
     connect();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        const s = ws.current;
+        if (!s || s.readyState === WebSocket.CLOSED || s.readyState === WebSocket.CLOSING) {
+          if (reconnect.current) clearTimeout(reconnect.current);
+          connect();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
+      document.removeEventListener('visibilitychange', onVisible);
       if (reconnect.current) clearTimeout(reconnect.current);
       ws.current?.close();
     };
