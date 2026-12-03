@@ -53,6 +53,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     return { statusCode: 200, headers: CORS, body: JSON.stringify({ answer }) };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
+    console.error('Bedrock error:', msg);
     const isAccess = msg.includes('use case') || msg.includes('AccessDenied') || msg.includes('ResourceNotFound');
     const answer = isAccess
       ? 'Bedrock model access not enabled. Go to AWS Console → Bedrock → Model access and submit the use case form for Claude.'
