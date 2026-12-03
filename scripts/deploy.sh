@@ -275,7 +275,7 @@ _post_deploy_checks() {
   (( _CF > 0 )) && printf '\n  !! %d CHECK(S) FAILED — review above\n' "$_CF" >&2 || true
   printf '\n  HTTP API  : %s\n' "$HTTP_URL"
   printf '  WS  API   : %s\n' "$WS_URL"
-  printf '  Frontend  : https://694ecfd3.bms-iot-dashboard.pages.dev/\n'
+  printf '  Frontend  : https://bms-iot-dashboard.pages.dev/\n'
   printf '\nTear down: ./scripts/infra-down.sh\n'
 }
 
