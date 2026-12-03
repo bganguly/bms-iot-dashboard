@@ -94,7 +94,7 @@ Reload the Kiro window after running.
 
 | Tool | Required args | Optional args | Returns |
 |---|---|---|---|
-| `get_zone_readings` | — | `zone_id` (e.g. `ZONE-3`) | Last 10 readings for that zone, or a 50-row scan of all zones |
+| `get_zone_readings` | — | `zone_id` (e.g. `B1`) | Last 10 readings for that zone, or a 50-row scan of all zones |
 | `get_alerts` | — | `limit` (default 20) | Recent threshold-breach alerts sorted by timestamp desc |
 | `query_sensor_history` | `zone_id` | `metric` (`temperature`\|`co2`\|`humidity`), `hours` (default 1) | `[{timestamp, <metric>}]` rows from DynamoDB for the last N hours |
 
@@ -111,17 +111,17 @@ Reload the Kiro window after running.
 **Claude:** *(calls `get_zone_readings`)*
 
 Based on the latest readings:
-- **ZONE-2**: CO₂ = 1,047 ppm — above the 900 ppm warning threshold
-- **ZONE-5**: CO₂ = 1,183 ppm — above warning, approaching the 1,200 ppm alert threshold
+- **A2**: CO₂ = 1,047 ppm — above the 900 ppm warning threshold
+- **C1**: CO₂ = 1,183 ppm — above warning, approaching the 1,200 ppm alert threshold
 - All other zones are within normal range (400–820 ppm)
 
 ---
 
-**You:** Show me ZONE-5 temperature over the last hour
+**You:** Show me C1 temperature over the last hour
 
-**Claude:** *(calls `query_sensor_history(zone_id="ZONE-5", metric="temperature", hours=1)`)*
+**Claude:** *(calls `query_sensor_history(zone_id="C1", metric="temperature", hours=1)`)*
 
-ZONE-5 temperature over the last hour ranged from **71.2°F to 88.4°F**. It spiked around the last 15 minutes, which correlates with the elevated CO₂ — likely indicating high occupancy during that period.
+C1 temperature over the last hour ranged from **71.2°F to 88.4°F**. It spiked around the last 15 minutes, which correlates with the elevated CO₂ — likely indicating high occupancy during that period.
 
 ---
 
@@ -130,9 +130,9 @@ ZONE-5 temperature over the last hour ranged from **71.2°F to 88.4°F**. It spi
 **Claude:** *(calls `get_alerts(limit=20)`)*
 
 Three alerts in the last hour:
-1. `HIGH_CO2` — ZONE-5, value 1,210 ppm (threshold 1,200), 14 min ago
-2. `HIGH_TEMP` — ZONE-5, value 88.4°F (threshold 85°F), 11 min ago
-3. `HIGH_CO2` — ZONE-2, value 1,047 ppm (threshold 900 warning), 8 min ago
+1. `HIGH_CO2` — C1, value 1,210 ppm (threshold 1,200), 14 min ago
+2. `HIGH_TEMP` — C1, value 88.4°F (threshold 85°F), 11 min ago
+3. `HIGH_CO2` — A2, value 1,047 ppm (threshold 900 warning), 8 min ago
 
 ---
 
