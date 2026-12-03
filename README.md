@@ -10,6 +10,8 @@ Real-time **Building Management System** dashboard on AWS. Simulates sensor data
 |---|---|
 | **App** | https://bms-iot-dashboard.pages.dev/ |
 | **Portfolio demo** | https://bganguly.github.io/#bms_iot_dashboard |
+| **Stack coverage** | https://claude.ai/artifact/See7MGTBPbRHySrTH5fy3J |
+| **Demo walkthrough** | https://claude.ai/artifact/UUTkJxFU52AL2ibuB7q9xy |
 
 > Timestream for InfluxDB bills ~$0.371/hr with no scale-to-zero. Deploy with `./scripts/deploy.sh` (~10 min). Tear down when not in use (`./scripts/infra-down.sh`).
 
@@ -69,16 +71,23 @@ sequenceDiagram
     participant UI as Browser
     participant APIH as API GW (HTTP)
     participant QL as Lambda (query)
-    participant TS as Timestream
+    participant DDB as DynamoDB
+    participant IDB as InfluxDB
     participant BR as Bedrock (Claude)
 
     UI->>APIH: POST /query { question }
     APIH->>QL: invoke
-    QL->>TS: QueryCommand (recent readings)
-    TS-->>QL: tabular result set
-    Note over QL: format rows as context<br/>inject into system prompt
-    QL->>BR: InvokeModelWithResponseStream
-    BR-->>UI: token stream (SSE / chunked)
+    Note over QL: keyword classifier:<br/>current-state → DynamoDB<br/>avg/trend/history → InfluxDB
+    alt current-state question
+        QL->>DDB: QueryCommand Limit=1 per zone
+        DDB-->>QL: latest reading per zone
+    else historical / average question
+        QL->>IDB: Flux range(-1h) → mean() by zone+field
+        IDB-->>QL: 1-hour averages per zone
+    end
+    Note over QL: build context, inject into prompt
+    QL->>BR: InvokeModelCommand
+    BR-->>UI: answer (JSON)
 ```
 
 ### Key design decisions
@@ -88,10 +97,9 @@ sequenceDiagram
 | **Time-series store** | **Amazon Timestream for InfluxDB** (`db.influx.medium`, single-node). Native Amazon Timestream (LiveAnalytics) was evaluated but is [closed to new customers as of 2025-06-20](https://docs.aws.amazon.com/timestream/latest/developerguide/what-is-timestream.html) and in maintenance mode; AWS now directs new workloads to Timestream for InfluxDB. Cluster variant shelved due to a CloudFormation `DeploymentType` gap and mandatory Marketplace subscription. |
 | **Real-time push** | API Gateway WebSocket with connection IDs stored in DynamoDB; Step Functions 3-second Wait state drives the loop without polling from the browser |
 | **State vs history** | DynamoDB holds the latest reading per sensor (point-in-time lookups); Timestream holds the full time-series (trend queries, Bedrock context) |
-| **AI grounding** | Query Lambda fetches recent Timestream rows and injects them as context before calling Bedrock — prevents hallucination on current sensor state |
-| **Streaming** | Bedrock `InvokeModelWithResponseStream`; Lambda streams chunks back through API Gateway so the first token appears immediately |
+| **AI grounding** | Keyword classifier in `query-bedrock.ts` routes current-state questions to DynamoDB (latest reading per zone) and historical/average questions to InfluxDB (1-hour Flux `mean()` per zone/field) — prevents hallucination and answers both "which zone is hottest now" and "what was the average CO₂ last hour" |
 | **IaC** | AWS CDK (TypeScript) — single `cdk deploy` provisions IoT Core rules, Lambdas, Step Functions, DynamoDB, Timestream, SNS, SQS, API GW HTTP + WebSocket, Bedrock IAM |
-| **MCP server** | Python stdio MCP server exposes `query_sensors` and `describe_zones` tools; demonstrates agentic tool integration (Kiro spec in `.kiro/`) |
+| **MCP server** | Python stdio MCP server exposes `get_zone_readings`, `get_alerts`, and `query_sensor_history` tools; demonstrates agentic tool integration (Kiro spec in `.kiro/`) |
 
 ---
 
@@ -110,6 +118,56 @@ sequenceDiagram
 | **AI** | Amazon Bedrock — `claude-haiku-5-5`, streamed via `InvokeModelWithResponseStream` |
 | **Frontend** | React 19 + TypeScript + Vite |
 | **MCP** | Python stdio MCP server (`mcp-server/`) |
+
+---
+
+## MCP Server (local)
+
+The `mcp-server/` directory is a Python stdio MCP server that talks to the live deployed AWS stack via `boto3`. No Docker required — it runs anywhere Python 3.9+ is installed, including a 2015 MacBook Pro.
+
+**Tools exposed:**
+
+| Tool | Data source | Description |
+|---|---|---|
+| `get_zone_readings` | DynamoDB | Latest sensor reading for one or all zones |
+| `get_alerts` | DynamoDB | Recent threshold-breach alerts |
+| `query_sensor_history` | DynamoDB | Historical readings for a zone/metric over N hours |
+
+**Run locally:**
+
+```bash
+cd mcp-server
+pip install -r requirements.txt
+python server.py
+```
+
+AWS credentials must be configured (`~/.aws/credentials` or env vars) and the stack must be deployed.
+
+**Wire into Claude Desktop** — add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "bms": {
+      "command": "python",
+      "args": ["/absolute/path/to/bms-iot-dashboard/mcp-server/server.py"]
+    }
+  }
+}
+```
+
+**Wire into Kiro** — add to `.kiro/settings/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "bms": {
+      "command": "python",
+      "args": ["/absolute/path/to/bms-iot-dashboard/mcp-server/server.py"]
+    }
+  }
+}
+```
 
 ---
 
