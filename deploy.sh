@@ -40,10 +40,16 @@ ORG_ID=$(curl -s "https://${INFLUX_ENDPOINT}:8086/api/v2/orgs" \
 BUCKET_ID=$(curl -s "https://${INFLUX_ENDPOINT}:8086/api/v2/buckets?org=bms" \
   -H "Cookie: influxdb-oss-session=${SESSION}" | python3 -c "import sys,json; d=json.load(sys.stdin); print([b for b in d['buckets'] if b['name']=='sensor-readings'][0]['id'])")
 
+AUTH_PAYLOAD=$(python3 -c "
+import json, sys
+perm = lambda action: {'action': action, 'resource': {'type': 'buckets', 'id': '${BUCKET_ID}', 'orgID': '${ORG_ID}'}}
+print(json.dumps({'orgID': '${ORG_ID}', 'description': 'bms-iot-ingest-write', 'permissions': [perm('write'), perm('read')]}))
+")
+
 INFLUX_TOKEN=$(curl -s -XPOST "https://${INFLUX_ENDPOINT}:8086/api/v2/authorizations" \
   -H "Cookie: influxdb-oss-session=${SESSION}" \
   -H "Content-Type: application/json" \
-  --data "{\"orgID\":\"${ORG_ID}\",\"description\":\"bms-iot-ingest-write-$(date +%s)\",\"permissions\":[{\"action\":\"write\",\"resource\":{\"type\":\"buckets\",\"id\":\"${BUCKET_ID}\",\"orgID\":\"${ORG_ID}\"}},{\"action\":\"read\",\"resource\":{\"type\":\"buckets\",\"id\":\"${BUCKET_ID}\",\"orgID\":\"${ORG_ID}\"}}]}" \
+  --data "${AUTH_PAYLOAD}" \
   | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
 
 CURRENT_ENV=$(aws lambda get-function-configuration --function-name bms-iot-ingest \
