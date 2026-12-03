@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { ZoneGrid } from './components/ZoneGrid';
 import { AlertPanel } from './components/AlertPanel';
 import { NLQuery } from './components/NLQuery';
@@ -64,12 +64,40 @@ export default function App() {
   }, []);
 
   const { connected } = useWebSocket(WS_URL, onMessage);
+  const [backendOffline, setBackendOffline] = useState(false);
+
+  useEffect(() => {
+    if (connected) { setBackendOffline(false); return; }
+    const t = setTimeout(() => setBackendOffline(true), 8000);
+    return () => clearTimeout(t);
+  }, [connected]);
 
   const fmtCountdown = (secs: number) =>
     `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
   return (
     <div style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto' }}>
+      {backendOffline && (
+        <div style={{
+          marginBottom: '20px', padding: '14px 20px', borderRadius: '10px',
+          background: '#1e1a2e', border: '1px solid #7c3aed',
+          color: '#c4b5fd', fontSize: '0.875rem', lineHeight: '1.5',
+        }}>
+          <strong style={{ color: '#a78bfa' }}>Backend offline.</strong>{' '}
+          The AWS stack is not reachable. To restore, run:
+          <code style={{
+            display: 'inline-block', margin: '0 6px',
+            padding: '1px 8px', borderRadius: '4px',
+            background: '#2d1f5e', color: '#e9d5ff', fontFamily: 'monospace',
+          }}>./scripts/deploy.sh</code>
+          (~15 min). To shut down permanently, run{' '}
+          <code style={{
+            display: 'inline-block', margin: '0 6px',
+            padding: '1px 8px', borderRadius: '4px',
+            background: '#2d1f5e', color: '#e9d5ff', fontFamily: 'monospace',
+          }}>./scripts/infra-down.sh</code>.
+        </div>
+      )}
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
         <div>
           <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700, color: '#f1f5f9' }}>
