@@ -1,7 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, PutCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { ApiGatewayManagementApiClient, PostToConnectionCommand } from '@aws-sdk/client-apigatewaymanagementapi';
-import { InfluxDBClient, Point } from '@influxdata/influxdb3-client';
+import { InfluxDB, Point } from '@influxdata/influxdb-client';
 import { SensorReading } from './shared/types';
 import { TTL_SECONDS } from './shared/constants';
 
@@ -26,21 +26,21 @@ export const handler = async (event: SensorReading & { _topic?: string }) => {
   }));
 
   if (process.env.INFLUX_URL && process.env.INFLUX_TOKEN) {
-    const client = new InfluxDBClient({
-      host: `https://${process.env.INFLUX_URL}`,
+    const writeApi = new InfluxDB({
+      url: `https://${process.env.INFLUX_URL}`,
       token: process.env.INFLUX_TOKEN,
-      database: 'sensor-readings',
-    });
-    const point = Point.measurement('sensor')
-      .setTag('zoneId', reading.zoneId)
-      .setFloatField('temperature', reading.temperature)
-      .setIntegerField('co2', reading.co2)
-      .setFloatField('humidity', reading.humidity)
-      .setTag('hvacState', reading.hvacState)
-      .setIntegerField('occupancy', reading.occupancy ? 1 : 0)
-      .setTimestamp(new Date(reading.timestamp));
-    await client.writePoint(point);
-    await client.close();
+    }).getWriteApi('bms', 'sensor-readings', 'ns');
+    const point = new Point('sensor')
+      .tag('zoneId', reading.zoneId)
+      .floatField('temperature', reading.temperature)
+      .intField('co2', reading.co2)
+      .floatField('humidity', reading.humidity)
+      .tag('hvacState', reading.hvacState)
+      .intField('occupancy', reading.occupancy ? 1 : 0)
+      .timestamp(new Date(reading.timestamp));
+    writeApi.writePoint(point);
+    await writeApi.flush();
+    await writeApi.close();
   }
 
   if (process.env.WS_ENDPOINT) {
