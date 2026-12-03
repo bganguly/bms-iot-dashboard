@@ -28,7 +28,8 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     }],
   });
 
-  const answer = message.content[0].type === 'text' ? message.content[0].text : 'No response';
+  const textBlock = message.content.find(b => b.type === 'text');
+  const answer = textBlock && textBlock.type === 'text' ? textBlock.text : 'No response';
 
   return {
     statusCode: 200,
