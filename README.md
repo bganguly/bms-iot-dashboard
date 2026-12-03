@@ -1,72 +1,127 @@
-# BMS IoT Dashboard
+# BMS IoT Dashboard — AWS IoT Core · Timestream · Bedrock · WebSocket
 
-Real-time Building Management System dashboard built on AWS. Demonstrates IoT Core, Timestream, DynamoDB Streams, Step Functions, API Gateway WebSocket, and Bedrock — all wired together in a live data path triggered from the UI.
+Real-time **Building Management System** dashboard on AWS. Simulates sensor data flowing through IoT Core, persisted to DynamoDB and Timestream, streamed live to the browser via API Gateway WebSocket — with a Bedrock-powered natural-language query layer on top.
+
+---
+
+## Live Service
+
+| Service | Note |
+|---|---|
+| **App** | Deploy-on-demand — `./deploy.sh` (~15 min) |
+| **Portfolio demo** | https://bganguly.github.io/#bms_iot_dashboard |
+
+> Timestream for InfluxDB bills ~$0.371/hr with no scale-to-zero. Tear down when not in use (`./scripts/infra-down.sh`).
+
+---
+
+## Using the App
+
+1. **Deploy the stack** — run `./deploy.sh`; CDK provisions all AWS resources and prints the frontend URL.
+2. **Start the simulator** — click **Start Simulation** in the UI; this triggers Step Functions, which loops a Lambda every 3 seconds publishing MQTT sensor readings to IoT Core.
+3. **Watch the live feed** — the dashboard receives real-time WebSocket pushes as readings arrive; gauges and charts update automatically.
+4. **Ask a question** — type a natural-language query (e.g. "Which zone has the highest CO₂ trend?") and press **Ask**; Bedrock streams a grounded answer token-by-token.
+5. **Stop the simulator** — click **Stop Simulation** to halt the Step Functions loop and stop MQTT publishing.
+6. **Tear down** — run `./scripts/infra-down.sh` to destroy all resources and stop billing.
+
+---
 
 ## Architecture
 
+### IoT data flow — step by step
+
+1. **UI → API Gateway HTTP** — clicking *Start Simulation* POSTs to an HTTP API endpoint that invokes a Lambda, which starts a Step Functions state machine.
+2. **Step Functions → Simulator Lambda** — the state machine loops every 3 seconds, invoking the simulator Lambda, which publishes an MQTT message to AWS IoT Core via the IoT Device SDK.
+3. **IoT Core Rule → Ingest Lambda** — an IoT rule matches the topic and triggers an ingest Lambda that writes the reading to both DynamoDB (latest state) and Timestream (time-series history).
+4. **DynamoDB Streams → SNS → SQS** — the DynamoDB stream fires an event; a stream Lambda fans it out through SNS → SQS for async downstream consumers.
+5. **API Gateway WebSocket → Browser** — a connection management Lambda pushes each new reading to all connected WebSocket clients; gauges and charts update live.
+
+```mermaid
+sequenceDiagram
+    participant UI as Browser
+    participant APIH as API GW (HTTP)
+    participant SF as Step Functions
+    participant SIM as Lambda (simulator)
+    participant IOT as IoT Core (MQTT)
+    participant ING as Lambda (ingest)
+    participant DDB as DynamoDB
+    participant TS as Timestream
+    participant WS as API GW (WebSocket)
+
+    UI->>APIH: POST /start-simulation
+    APIH->>SF: StartExecution
+    loop every 3 s
+        SF->>SIM: invoke
+        SIM->>IOT: publish MQTT message
+        IOT->>ING: rule trigger
+        ING->>DDB: put_item (latest state)
+        ING->>TS: write_records (time-series)
+        DDB->>WS: DDB Stream → push to connections
+        WS-->>UI: live WebSocket frame
+    end
 ```
-UI → API GW HTTP → Lambda → Step Functions (3-second loop)
-                                    ↓
-                         Lambda (simulator) → IoT Core (MQTT via SDK)
-                                                      ↓ Rule
-                                             Lambda (ingest) → DynamoDB + Timestream
-                                                                      ↓             ↓
-                                                             DDB Streams       API GW WS
-                                                                  ↓                ↓
-                                                            SNS → SQS        Browser live feed
-UI → API GW HTTP → Lambda → Bedrock (Claude) → streaming NL answer
+
+### AI query flow
+
+```mermaid
+sequenceDiagram
+    participant UI as Browser
+    participant APIH as API GW (HTTP)
+    participant QL as Lambda (query)
+    participant TS as Timestream
+    participant BR as Bedrock (Claude)
+
+    UI->>APIH: POST /query { question }
+    APIH->>QL: invoke
+    QL->>TS: QueryCommand (recent readings)
+    TS-->>QL: tabular result set
+    Note over QL: format rows as context<br/>inject into system prompt
+    QL->>BR: InvokeModelWithResponseStream
+    BR-->>UI: token stream (SSE / chunked)
 ```
+
+### Key design decisions
+
+| Concern | Approach |
+|:--|:--|
+| **Time-series store** | Timestream for InfluxDB (single-node `db.influx.medium`) — the only available instance type; cluster variant shelved due to a CloudFormation `DeploymentType` gap and mandatory Marketplace subscription |
+| **Real-time push** | API Gateway WebSocket with connection IDs stored in DynamoDB; Step Functions 3-second Wait state drives the loop without polling from the browser |
+| **State vs history** | DynamoDB holds the latest reading per sensor (point-in-time lookups); Timestream holds the full time-series (trend queries, Bedrock context) |
+| **AI grounding** | Query Lambda fetches recent Timestream rows and injects them as context before calling Bedrock — prevents hallucination on current sensor state |
+| **Streaming** | Bedrock `InvokeModelWithResponseStream`; Lambda streams chunks back through API Gateway so the first token appears immediately |
+| **IaC** | AWS CDK (TypeScript) — single `cdk deploy` provisions IoT Core rules, Lambdas, Step Functions, DynamoDB, Timestream, SNS, SQS, API GW HTTP + WebSocket, Bedrock IAM |
+| **MCP server** | Python stdio MCP server exposes `query_sensors` and `describe_zones` tools; demonstrates agentic tool integration (Kiro spec in `.kiro/`) |
+
+---
 
 ## Stack
 
-| Layer | Tech |
+| Component | Implementation |
 |---|---|
-| IaC | AWS CDK (TypeScript) |
-| Compute | AWS Lambda (Node.js 20.x) |
-| IoT | AWS IoT Core — MQTT via SDK publish |
-| Time-series | Amazon Timestream |
-| State | Amazon DynamoDB + DynamoDB Streams |
-| Messaging | SNS + SQS |
-| Real-time | API Gateway WebSocket |
-| AI | Amazon Bedrock (Claude claude-haiku-5-5) |
-| Frontend | React 19 + TypeScript + Vite |
-| MCP | Python stdio MCP server |
+| **IaC** | AWS CDK (TypeScript) — single `cdk deploy` wires all resources |
+| **Compute** | AWS Lambda (Node.js 20.x) — simulator, ingest, query, WebSocket connection manager |
+| **IoT** | AWS IoT Core — MQTT publish via AWS IoT Device SDK |
+| **Time-series** | Amazon Timestream for InfluxDB (`db.influx.medium`, single-node) |
+| **State store** | Amazon DynamoDB + DynamoDB Streams |
+| **Messaging** | SNS + SQS — async fan-out from DynamoDB Streams |
+| **Real-time** | API Gateway WebSocket API |
+| **Orchestration** | AWS Step Functions — 3-second sensor simulation loop |
+| **AI** | Amazon Bedrock — `claude-haiku-5-5`, streamed via `InvokeModelWithResponseStream` |
+| **Frontend** | React 19 + TypeScript + Vite |
+| **MCP** | Python stdio MCP server (`mcp-server/`) |
 
-## Kiro
+---
 
-`.kiro/specs/bms-dashboard.md` and `.kiro/steering/aws-context.md` are Kiro-spec files demonstrating Agentic AI tool integration as described in the JD.
-
-## Deploy
+## Deployment / Running
 
 ```bash
 ./deploy.sh
 ```
 
-Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Python 3.12+.
-
-## InfluxDB: Instance vs Cluster
-
-The time-series layer uses **`AWS::Timestream::InfluxDBInstance`** (single-node).
-
-`AWS::Timestream::InfluxDBCluster` with `MULTI_NODE_READ_REPLICAS` was attempted and shelved for two reasons:
-
-1. **Missing `DeploymentType`**: CloudFormation requires it but the AWS docs for the resource type omit it entirely — the error only surfaces at deploy time.
-2. **Marketplace subscription gate**: Even with `DeploymentType: 'MULTI_NODE_READ_REPLICAS'` (the only accepted value), the cluster deploy fails unless the account has an active AWS Marketplace subscription for *Timestream for InfluxDB Read Replicas* (InfluxData Inc., ~$0.06/vCPU-hr). There is no auto-scale-to-zero; the cluster bills continuously while running, making it unsuitable for a demo/interview-prep workload.
-
-## InfluxDB: Cost Warning
-
-`db.influx.medium` is the **only** available instance type for Timestream for InfluxDB. It bills **~$0.371/hr (~$268/mo)** continuously — there is no stop/start API and no scale-to-zero.
-
-When not actively using the demo, tear down the full stack to stop billing:
-
 ```bash
 ./scripts/infra-down.sh
 ```
 
-Redeploy when needed (~15 min):
+Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Python 3.12+.
 
-```bash
-./scripts/deploy.sh
-```
-
-Do **not** delete resources individually via the AWS console or CLI — that causes CloudFormation drift and breaks the next `cdk deploy`.
+> **Cost warning** — `db.influx.medium` bills ~$0.371/hr (~$268/mo) with no stop/start API and no scale-to-zero. Run `./scripts/infra-down.sh` when the demo is not in active use. Do not delete resources individually via the AWS console — that causes CloudFormation drift and breaks the next `cdk deploy`.
