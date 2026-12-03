@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, ScanCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { APIGatewayProxyHandlerV2 } from 'aws-lambda';
+import { ZONES } from './shared/constants';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -10,10 +11,16 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   const { question } = JSON.parse(event.body ?? '{}');
   if (!question) return { statusCode: 400, body: 'Missing question' };
 
-  const { Items: readings = [] } = await ddb.send(new ScanCommand({
-    TableName: process.env.SENSOR_TABLE!,
-    Limit: 32,
-  }));
+  const results = await Promise.all(ZONES.map(zoneId =>
+    ddb.send(new QueryCommand({
+      TableName: process.env.SENSOR_TABLE!,
+      KeyConditionExpression: 'zoneId = :z',
+      ExpressionAttributeValues: { ':z': zoneId },
+      ScanIndexForward: false,
+      Limit: 1,
+    }))
+  ));
+  const readings = results.flatMap(r => r.Items ?? []);
 
   const context = readings.map(r =>
     `Zone ${r.zoneId}: ${r.temperature}°F, CO2=${r.co2}ppm, Humidity=${r.humidity}%, HVAC=${r.hvacState}`
