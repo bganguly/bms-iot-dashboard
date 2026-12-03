@@ -52,3 +52,18 @@ The time-series layer uses **`AWS::Timestream::InfluxDBInstance`** (single-node)
 
 1. **Missing `DeploymentType`**: CloudFormation requires it but the AWS docs for the resource type omit it entirely — the error only surfaces at deploy time.
 2. **Marketplace subscription gate**: Even with `DeploymentType: 'MULTI_NODE_READ_REPLICAS'` (the only accepted value), the cluster deploy fails unless the account has an active AWS Marketplace subscription for *Timestream for InfluxDB Read Replicas* (InfluxData Inc., ~$0.06/vCPU-hr). There is no auto-scale-to-zero; the cluster bills continuously while running, making it unsuitable for a demo/interview-prep workload.
+
+## InfluxDB: Cost Warning
+
+`db.influx.medium` is the **only** available instance type for Timestream for InfluxDB. It bills **~$0.371/hr (~$268/mo)** continuously — there is no stop/start API and no scale-to-zero.
+
+To remove the InfluxDB instance without causing CloudFormation drift:
+
+1. Delete the `InfluxDb` resource (and its security group + secret) from `infra/lib/bms-stack.ts`
+2. Remove `INFLUX_URL` / `INFLUX_TOKEN` from the Lambda env configs in the same file
+3. Stub `backend/src/influxdb-history.ts` to return `[]`
+4. Run `./scripts/deploy.sh` — CDK deletes the instance cleanly
+
+Do **not** delete the instance out-of-band (console/CLI) while the stack still references it — that causes drift and breaks the next `cdk deploy`.
+
+The rest of the demo (live zone tiles via WebSocket, NL query via Claude) continues to work without InfluxDB since those use DynamoDB.
