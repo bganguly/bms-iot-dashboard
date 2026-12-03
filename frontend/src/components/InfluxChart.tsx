@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from 'recharts';
@@ -121,9 +121,10 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
-  const now = Date.now();
-  const domainMin = now - (RANGE_MS[range] ?? RANGE_MS['1h']);
-  const domainMax = now;
+  const domain = useMemo(() => {
+    const now = Date.now();
+    return [now - (RANGE_MS[range] ?? RANGE_MS['1h']), now] as [number, number];
+  }, [range]);
 
   const btnBase: React.CSSProperties = {
     padding: '3px 10px', fontSize: '0.75rem', borderRadius: '5px',
@@ -165,7 +166,7 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
         <ResponsiveContainer width="100%" height={200}>
           <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#1e3a5f" />
-            <XAxis dataKey="ts" type="number" scale="time" domain={[domainMin, domainMax]} tickFormatter={tickFormatter} tick={{ fill: '#64748b', fontSize: 10 }} interval="preserveStartEnd" />
+            <XAxis dataKey="ts" type="number" scale="time" domain={domain} tickFormatter={tickFormatter} tick={{ fill: '#64748b', fontSize: 10 }} interval="preserveStartEnd" />
             <YAxis tick={{ fill: '#64748b', fontSize: 10 }} unit={cfg.unit} width={48} />
             <Tooltip
               contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '6px', fontSize: '0.75rem' }}
@@ -174,7 +175,7 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
               labelFormatter={(ts: number) => new Date(ts).toLocaleString()}
               formatter={(v: number) => [`${v.toFixed(1)} ${cfg.unit}`, cfg.label]}
             />
-            <Line type="monotone" dataKey={metric} stroke={cfg.color} dot={false} strokeWidth={2} connectNulls={false} />
+            <Line type="monotone" dataKey={metric} stroke={cfg.color} dot={false} strokeWidth={2} connectNulls={false} isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
       )}
