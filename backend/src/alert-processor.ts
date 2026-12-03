@@ -1,7 +1,8 @@
 import { DynamoDBStreamEvent } from 'aws-lambda';
 import { DynamoDBClient, AttributeValue } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, PutCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { SNSClient, PublishCommand } from '@aws-sdk/client-sns';
+import { ApiGatewayManagementApiClient, PostToConnectionCommand } from '@aws-sdk/client-apigatewaymanagementapi';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { THRESHOLDS, TTL_SECONDS } from './shared/constants';
 import { Alert } from './shared/types';
@@ -45,6 +46,19 @@ export const handler = async (event: DynamoDBStreamEvent) => {
         Subject: `BMS Alert: ${alert.type} in zone ${alert.zoneId}`,
         Message: JSON.stringify(alert),
       }));
+    }
+
+    if (process.env.WS_ENDPOINT && alerts.length > 0) {
+      const apigw = new ApiGatewayManagementApiClient({ endpoint: process.env.WS_ENDPOINT });
+      const { Items: connections = [] } = await ddb.send(new ScanCommand({ TableName: process.env.CONNECTIONS_TABLE! }));
+      for (const alert of alerts) {
+        await Promise.allSettled(connections.map(({ connectionId }) =>
+          apigw.send(new PostToConnectionCommand({
+            ConnectionId: connectionId as string,
+            Data: Buffer.from(JSON.stringify({ type: 'alert', data: alert })),
+          }))
+        ));
+      }
     }
   }
 };

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { ZoneGrid } from './components/ZoneGrid';
 import { AlertPanel } from './components/AlertPanel';
 import { NLQuery } from './components/NLQuery';
@@ -16,9 +16,50 @@ export default function App() {
   const [readings, setReadings] = useState<Record<string, SensorReading>>({});
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [selectedZone, setSelectedZone] = useState('A1');
+  const [autoStopMins, setAutoStopMins] = useState(5);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const runningRef = useRef(false);
+
+  const { running, start: startSim, stop: stopSim } = useSimulator(API_URL);
+
+  useEffect(() => { runningRef.current = running; }, [running]);
+
+  const clearCountdown = () => {
+    if (countdownRef.current) {
+      clearInterval(countdownRef.current);
+      countdownRef.current = null;
+    }
+    setCountdown(null);
+  };
+
+  const handleStop = useCallback(async () => {
+    clearCountdown();
+    await stopSim();
+    setReadings({});
+  }, [stopSim]);
+
+  const handleStart = async () => {
+    await startSim();
+    const totalSecs = autoStopMins * 60;
+    setCountdown(totalSecs);
+    countdownRef.current = setInterval(() => {
+      setCountdown(prev => {
+        if (prev === null || prev <= 1) {
+          if (countdownRef.current) clearInterval(countdownRef.current);
+          countdownRef.current = null;
+          stopSim();
+          setReadings({});
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
 
   const onMessage = useCallback((msg: { type: string; data: unknown }) => {
     if (msg.type === 'reading') {
+      if (!runningRef.current) return;
       const r = msg.data as SensorReading;
       setReadings(prev => ({ ...prev, [r.zoneId]: r }));
     } else if (msg.type === 'alert') {
@@ -27,7 +68,9 @@ export default function App() {
   }, []);
 
   const { connected } = useWebSocket(WS_URL, onMessage);
-  const { running, start, stop } = useSimulator(API_URL);
+
+  const fmtCountdown = (secs: number) =>
+    `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
   return (
     <div style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto' }}>
@@ -37,15 +80,33 @@ export default function App() {
             BMS IoT Dashboard
           </h1>
           <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
-            Building Management System · AWS IoT Core + Timestream + Bedrock
+            Building Management System · AWS IoT Core + InfluxDB + Claude
           </p>
         </div>
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
           <span style={{ fontSize: '0.75rem', color: connected ? '#22c55e' : '#ef4444' }}>
             ● {connected ? 'Live' : 'Disconnected'}
           </span>
+          {running && countdown !== null && (
+            <span style={{ fontSize: '0.75rem', color: '#fbbf24', fontVariantNumeric: 'tabular-nums' }}>
+              Auto-stop {fmtCountdown(countdown)}
+            </span>
+          )}
+          {!running && (
+            <select
+              value={autoStopMins}
+              onChange={e => setAutoStopMins(Number(e.target.value))}
+              style={{
+                background: '#1e293b', border: '1px solid #334155', borderRadius: '6px',
+                color: '#94a3b8', fontSize: '0.8rem', padding: '4px 8px', cursor: 'pointer',
+              }}
+            >
+              <option value={5}>5 min</option>
+              <option value={10}>10 min</option>
+            </select>
+          )}
           <button
-            onClick={running ? stop : start}
+            onClick={running ? handleStop : handleStart}
             style={{
               padding: '8px 20px',
               borderRadius: '8px',

@@ -167,6 +167,31 @@ print(json.dumps({'orgID': '${ORG_ID}', 'description': 'bms-iot-ingest-write', '
     --data "${AUTH_PAYLOAD}" \
     | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
 
+  _STEP="Anthropic key"
+  printf '\n==> Setting ANTHROPIC_API_KEY on bms-query-bedrock...\n'
+  local _AKEY
+  _AKEY=$(grep "^ANTHROPIC_API_KEY=" "$ROOT/../natural-language-to-llm-query-comparison/.env.local" 2>/dev/null | cut -d= -f2- || true)
+  if [[ -z "$_AKEY" ]]; then
+    _AKEY=$(grep "^ANTHROPIC_API_KEY=" "$ROOT/../knowledge-system-hackathon/.env" 2>/dev/null | cut -d= -f2- || true)
+  fi
+  if [[ -n "$_AKEY" ]]; then
+    local _CURRENT_QFN_ENV _UPDATED_QFN_ENV
+    _CURRENT_QFN_ENV=$(aws lambda get-function-configuration --function-name bms-query-bedrock \
+      --region "${REGION}" --query "Environment.Variables" --output json)
+    _UPDATED_QFN_ENV=$(echo "${_CURRENT_QFN_ENV}" | python3 -c "
+import sys,json
+env=json.load(sys.stdin)
+env['ANTHROPIC_API_KEY']='${_AKEY}'
+print(json.dumps({'Variables':env}))
+")
+    aws lambda update-function-configuration --function-name bms-query-bedrock \
+      --region "${REGION}" --environment "${_UPDATED_QFN_ENV}" --query "LastUpdateStatus" --output text
+    aws lambda wait function-updated --function-name bms-query-bedrock --region "${REGION}"
+    printf '  ANTHROPIC_API_KEY set on bms-query-bedrock\n'
+  else
+    printf '  WARN: ANTHROPIC_API_KEY not found in sibling .env files — /query will fail\n'
+  fi
+
   _STEP="set Lambda env"
   for FN_NAME in bms-iot-ingest bms-influx-history; do
     local CURRENT_ENV UPDATED_ENV

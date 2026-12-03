@@ -271,6 +271,7 @@ export class BmsStack extends cdk.Stack {
     connectionsTable.grantReadWriteData(iotIngestFn);
     alertsTable.grantReadWriteData(alertProcessorFn);
     alertsTable.grantReadData(queryBedrockFn);
+    connectionsTable.grantReadData(alertProcessorFn);
     simStateTable.grantReadWriteData(simStartFn);
     simStateTable.grantReadWriteData(simStopFn);
     simStateTable.grantReadData(stateMachine);
@@ -289,6 +290,11 @@ export class BmsStack extends cdk.Stack {
     }));
 
     iotIngestFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['execute-api:ManageConnections'],
+      resources: ['*'],
+    }));
+
+    alertProcessorFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['execute-api:ManageConnections'],
       resources: ['*'],
     }));
@@ -344,6 +350,7 @@ export class BmsStack extends cdk.Stack {
     });
 
     iotIngestFn.addEnvironment('WS_ENDPOINT', wsStage.callbackUrl);
+    alertProcessorFn.addEnvironment('WS_ENDPOINT', wsStage.callbackUrl);
 
     // ── API Gateway HTTP ──────────────────────────────────────────────────
     const httpApi = new apigateway.HttpApi(this, 'HttpApi', {
