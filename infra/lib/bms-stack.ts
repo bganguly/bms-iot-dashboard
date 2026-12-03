@@ -99,27 +99,32 @@ export class BmsStack extends cdk.Stack {
 
     const influxSg = new ec2.SecurityGroup(this, 'InfluxSg', {
       vpc,
-      description: 'BMS InfluxDB — allow port 8086',
+      description: 'BMS InfluxDB port 8086',
       allowAllOutbound: true,
     });
     influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
 
     const influxDb = new cdk.CfnResource(this, 'InfluxDb', {
-      type: 'AWS::TimestreamInfluxDB::DbInstance',
+      type: 'AWS::Timestream::InfluxDBInstance',
       properties: {
         Name: 'bms-influxdb',
         DbInstanceType: 'db.influx.medium',
-        DbStorageType: 'InfluxIOIncluded3000IOPS',
+        DbStorageType: 'InfluxIOIncludedT1',
         AllocatedStorage: 20,
         Organization: 'bms',
-        Bucket: 'sensor_readings',
+        Bucket: 'sensor-readings',
         Username: 'admin',
         Password: influxSecret.secretValue.unsafeUnwrap(),
         PubliclyAccessible: true,
-        VpcSubnetIds: vpc.publicSubnets.map(s => s.subnetId),
+        VpcSubnetIds: [
+          vpc.selectSubnets({
+            availabilityZones: ['us-east-1b', 'us-east-1c', 'us-east-1d'],
+          }).subnets[0].subnetId,
+        ],
         VpcSecurityGroupIds: [influxSg.securityGroupId],
       },
     });
+    influxDb.node.addDependency(influxSecret);
 
     // ── Lambda shared env ─────────────────────────────────────────────────
     const commonEnv = {
@@ -129,7 +134,7 @@ export class BmsStack extends cdk.Stack {
       SIM_STATE_TABLE: simStateTable.tableName,
       ALERT_TOPIC_ARN: alertTopic.topicArn,
       COLD_BUCKET: coldBucket.bucketName,
-      INFLUX_URL: cdk.Fn.select(0, cdk.Fn.split(',', cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString())),
+      INFLUX_URL: cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString(),
       INFLUX_TOKEN: '',
     };
 
@@ -218,7 +223,21 @@ export class BmsStack extends cdk.Stack {
       time: sfn.WaitTime.duration(cdk.Duration.seconds(3)),
     });
 
-    const definition = generateReadings.next(wait3s).next(generateReadings);
+    const done = new sfn.Succeed(this, 'SimulationDone');
+
+    // Check whether sim-stop deleted the CURRENT item; if gone, exit cleanly.
+    const checkRunning = new tasks.DynamoGetItem(this, 'CheckRunning', {
+      table: simStateTable,
+      key: { pk: tasks.DynamoAttributeValue.fromString('CURRENT') },
+      resultPath: '$.state',
+      consistentRead: true,
+    });
+
+    const shouldContinue = new sfn.Choice(this, 'ShouldContinue')
+      .when(sfn.Condition.isPresent('$.state.Item'), generateReadings)
+      .otherwise(done);
+
+    const definition = generateReadings.next(wait3s).next(checkRunning).next(shouldContinue);
 
     const stateMachine = new sfn.StateMachine(this, 'SimulatorSFN', {
       stateMachineName: 'bms-simulator',
@@ -246,6 +265,7 @@ export class BmsStack extends cdk.Stack {
     alertsTable.grantReadData(queryBedrockFn);
     simStateTable.grantReadWriteData(simStartFn);
     simStateTable.grantReadWriteData(simStopFn);
+    simStateTable.grantReadData(stateMachine);
     stateMachine.grantStartExecution(simStartFn);
     stateMachine.grantExecution(simStopFn, 'states:StopExecution');
     alertTopic.grantPublish(alertProcessorFn);
@@ -350,5 +370,6 @@ export class BmsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'SensorTableName', { value: sensorTable.tableName });
     new cdk.CfnOutput(this, 'ColdBucket', { value: coldBucket.bucketName });
     new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString() });
+    new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: cdk.Fn.getAtt('InfluxDb', 'InfluxAuthParametersSecretArn').toString() });
   }
 }

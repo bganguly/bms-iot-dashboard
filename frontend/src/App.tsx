@@ -13,7 +13,7 @@ export default function App() {
   const [readings, setReadings] = useState<Record<string, SensorReading>>({});
   const [alerts, setAlerts] = useState<Alert[]>([]);
 
-  const onMessage = useCallback((msg: { type: string; data: SensorReading | Alert }) => {
+  const onMessage = useCallback((msg: { type: string; data: unknown }) => {
     if (msg.type === 'reading') {
       const r = msg.data as SensorReading;
       setReadings(prev => ({ ...prev, [r.zoneId]: r }));
