@@ -221,6 +221,15 @@ export class BmsStack extends cdk.Stack {
       environment: commonEnv,
     });
 
+    const getAlertsFn = new lambda.Function(this, 'GetAlertsFn', {
+      functionName: 'bms-get-alerts',
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: 'get-alerts.handler',
+      code: backendCode,
+      timeout: cdk.Duration.seconds(10),
+      environment: commonEnv,
+    });
+
     // ── Step Functions ────────────────────────────────────────────────────
     const generateReadings = new tasks.LambdaInvoke(this, 'GenerateReadings', {
       lambdaFunction: simulatorFn,
@@ -271,6 +280,7 @@ export class BmsStack extends cdk.Stack {
     connectionsTable.grantReadWriteData(iotIngestFn);
     alertsTable.grantReadWriteData(alertProcessorFn);
     alertsTable.grantReadData(queryBedrockFn);
+    alertsTable.grantReadData(getAlertsFn);
     connectionsTable.grantReadData(alertProcessorFn);
     simStateTable.grantReadWriteData(simStartFn);
     simStateTable.grantReadWriteData(simStopFn);
@@ -381,6 +391,11 @@ export class BmsStack extends cdk.Stack {
       path: '/readings/influx/{zoneId}',
       methods: [apigateway.HttpMethod.GET],
       integration: new apigatewayIntegrations.HttpLambdaIntegration('InfluxHistory', influxHistoryFn),
+    });
+    httpApi.addRoutes({
+      path: '/alerts',
+      methods: [apigateway.HttpMethod.GET],
+      integration: new apigatewayIntegrations.HttpLambdaIntegration('GetAlerts', getAlertsFn),
     });
 
     // ── Outputs ───────────────────────────────────────────────────────────

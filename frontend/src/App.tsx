@@ -72,6 +72,14 @@ export default function App() {
     return () => clearTimeout(t);
   }, [connected]);
 
+  useEffect(() => {
+    if (!API_URL) return;
+    fetch(`${API_URL}/alerts?hours=24`)
+      .then(r => r.ok ? r.json() : [])
+      .then((data: Alert[]) => setAlerts(data.slice(0, 50)))
+      .catch(() => {});
+  }, []);
+
   const fmtCountdown = (secs: number) =>
     `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
