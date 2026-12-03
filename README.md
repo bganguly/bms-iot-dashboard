@@ -8,7 +8,7 @@ Real-time **Building Management System** dashboard on AWS. Simulates sensor data
 
 | Service | Note |
 |---|---|
-| **App** | Deploy-on-demand — `./deploy.sh` (~15 min) |
+| **App** | https://bms-iot-dashboard.pages.dev/ |
 | **Portfolio demo** | https://bganguly.github.io/#bms_iot_dashboard |
 
 > Timestream for InfluxDB bills ~$0.371/hr with no scale-to-zero. Tear down when not in use (`./scripts/infra-down.sh`).
@@ -17,7 +17,7 @@ Real-time **Building Management System** dashboard on AWS. Simulates sensor data
 
 ## Using the App
 
-1. **Deploy the stack** — run `./deploy.sh`; CDK provisions all AWS resources and prints the frontend URL.
+1. **Deploy the stack** — run `./scripts/deploy.sh`; CDK provisions all AWS resources and prints the frontend URL.
 2. **Start the simulator** — click **Start Simulation** in the UI; this triggers Step Functions, which loops a Lambda every 3 seconds publishing MQTT sensor readings to IoT Core.
 3. **Watch the live feed** — the dashboard receives real-time WebSocket pushes as readings arrive; gauges and charts update automatically.
 4. **Ask a question** — type a natural-language query (e.g. "Which zone has the highest CO₂ trend?") and press **Ask**; Bedrock streams a grounded answer token-by-token.
@@ -115,7 +115,7 @@ sequenceDiagram
 ## Deployment / Running
 
 ```bash
-./deploy.sh
+./scripts/deploy.sh
 ```
 
 ```bash
