@@ -72,9 +72,11 @@ _teardown_cloud() {
 
   printf '\n  !! COST NOTICE — InfluxDB instance (db.influx.medium):\n'
   printf '       ~$0.371/hr (~$268/mo) billed 24/7; no stop/start or scale-to-zero.\n'
-  printf '       To drop just InfluxDB without a full destroy: remove its block\n'
-  printf '       from infra/lib/bms-stack.ts and run deploy.sh instead.\n'
-  printf '       Do NOT delete it via console/CLI while the stack is live (causes drift).\n'
+  printf '       InfluxDB has been REMOVED from bms-stack.ts (commit 528edee).\n'
+  printf '       Billing does NOT stop until cdk deploy actually runs and deletes it.\n'
+  printf '       To stop billing without a full teardown: run ./scripts/deploy.sh\n'
+  printf '       (CDK will diff the live stack, see InfluxDB gone, and delete it).\n'
+  printf '       Alternatively, proceed below to destroy the entire stack.\n'
 
   printf '\n  !! This will delete ALL resources:\n'
   printf '       Lambda functions, API Gateway, DynamoDB tables, InfluxDB instance,\n'
