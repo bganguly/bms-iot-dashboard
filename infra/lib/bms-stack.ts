@@ -108,7 +108,7 @@ export class BmsStack extends cdk.Stack {
       type: 'AWS::Timestream::InfluxDBCluster',
       properties: {
         Name: 'bms-influxdb',
-        DbInstanceType: 'db.influxIOIncluded.medium',
+        DbInstanceType: 'db.influx.medium',
         DbStorageType: 'InfluxIOIncludedT1',
         AllocatedStorage: 20,
         Organization: 'bms',
