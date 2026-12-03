@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { ZoneGrid } from './components/ZoneGrid';
 import { AlertPanel } from './components/AlertPanel';
 import { NLQuery } from './components/NLQuery';
@@ -19,11 +19,8 @@ export default function App() {
   const [autoStopMins, setAutoStopMins] = useState(5);
   const [countdown, setCountdown] = useState<number | null>(null);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const runningRef = useRef(false);
 
   const { running, start: startSim, stop: stopSim } = useSimulator(API_URL);
-
-  useEffect(() => { runningRef.current = running; }, [running]);
 
   const clearCountdown = () => {
     if (countdownRef.current) {
@@ -59,7 +56,6 @@ export default function App() {
 
   const onMessage = useCallback((msg: { type: string; data: unknown }) => {
     if (msg.type === 'reading') {
-      if (!runningRef.current) return;
       const r = msg.data as SensorReading;
       setReadings(prev => ({ ...prev, [r.zoneId]: r }));
     } else if (msg.type === 'alert') {
