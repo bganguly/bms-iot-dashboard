@@ -148,7 +148,7 @@ import sys, json
 d = json.load(sys.stdin)
 print(d.get('password') or d.get('adminPassword') or '')
 ")
-  local INFLUX_BASE="https://${INFLUX_URL}:8086"
+  local INFLUX_BASE="https://${INFLUX_ENDPOINT}:8086"
   INFLUX_SESSION=$(curl -si --max-time 20 -X POST "${INFLUX_BASE}/api/v2/signin" \
     -u "admin:${INFLUX_ADMIN_PASS}" 2>&1 | grep -i "set-cookie" | sed 's/set-cookie: //' | sed 's/;.*//')
   INFLUX_ORG_ID=$(curl -s --max-time 15 \
