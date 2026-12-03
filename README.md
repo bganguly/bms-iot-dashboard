@@ -84,7 +84,7 @@ sequenceDiagram
 
 | Concern | Approach |
 |:--|:--|
-| **Time-series store** | Timestream for InfluxDB (single-node `db.influx.medium`) — the only available instance type; cluster variant shelved due to a CloudFormation `DeploymentType` gap and mandatory Marketplace subscription |
+| **Time-series store** | **Amazon Timestream for InfluxDB** (`db.influx.medium`, single-node). Native Amazon Timestream (LiveAnalytics) was evaluated but is [closed to new customers as of 2025-06-20](https://docs.aws.amazon.com/timestream/latest/developerguide/what-is-timestream.html) and in maintenance mode; AWS now directs new workloads to Timestream for InfluxDB. Cluster variant shelved due to a CloudFormation `DeploymentType` gap and mandatory Marketplace subscription. |
 | **Real-time push** | API Gateway WebSocket with connection IDs stored in DynamoDB; Step Functions 3-second Wait state drives the loop without polling from the browser |
 | **State vs history** | DynamoDB holds the latest reading per sensor (point-in-time lookups); Timestream holds the full time-series (trend queries, Bedrock context) |
 | **AI grounding** | Query Lambda fetches recent Timestream rows and injects them as context before calling Bedrock — prevents hallucination on current sensor state |
