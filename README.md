@@ -11,7 +11,7 @@ Real-time **Building Management System** dashboard on AWS. Simulates sensor data
 | **App** | https://bms-iot-dashboard.pages.dev/ |
 | **Portfolio demo** | https://bganguly.github.io/#bms_iot_dashboard |
 
-> Timestream for InfluxDB bills ~$0.371/hr with no scale-to-zero. Tear down when not in use (`./scripts/infra-down.sh`).
+> Timestream for InfluxDB bills ~$0.371/hr with no scale-to-zero. Deploy with `./scripts/deploy.sh` (~10 min). Tear down when not in use (`./scripts/infra-down.sh`).
 
 ---
 
