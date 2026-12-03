@@ -4,7 +4,7 @@ import { SensorReading } from './shared/types';
 
 const iot = new IoTDataPlaneClient({});
 
-function generateReading(zoneId: string): SensorReading {
+export function generateReading(zoneId: string): SensorReading {
   const hour = new Date().getHours();
   const isOccupied = hour >= 8 && hour < 18;
   const baseTemp = isOccupied ? 72 : 68;

@@ -3,23 +3,28 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "tsc"
+    "build": "node esbuild.mjs",
+    "test": "jest"
   },
   "dependencies": {
+    "@aws-sdk/client-apigatewaymanagementapi": "^3.700.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.700.0",
     "@aws-sdk/client-dynamodb": "^3.700.0",
     "@aws-sdk/client-iot-data-plane": "^3.700.0",
-    "@aws-sdk/client-timestream-write": "^3.700.0",
-    "@aws-sdk/client-timestream-query": "^3.700.0",
     "@aws-sdk/client-sfn": "^3.700.0",
     "@aws-sdk/client-sns": "^3.700.0",
-    "@aws-sdk/client-bedrock-runtime": "^3.700.0",
-    "@aws-sdk/client-apigatewaymanagementapi": "^3.700.0",
+    "@aws-sdk/client-timestream-query": "^3.700.0",
+    "@aws-sdk/client-timestream-write": "^3.700.0",
     "@aws-sdk/lib-dynamodb": "^3.700.0",
     "@influxdata/influxdb-client": "^1.35.0"
   },
   "devDependencies": {
-    "typescript": "^5.7.2",
     "@types/aws-lambda": "^8.10.145",
-    "@types/node": "^22.10.1"
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.10.1",
+    "esbuild": "^0.24.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.7.2"
   }
 }

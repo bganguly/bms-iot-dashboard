@@ -5,3 +5,4 @@ cdk.out/
 .env
 *.d.ts
 frontend/dist/
+pycache/

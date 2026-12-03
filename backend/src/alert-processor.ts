@@ -7,6 +7,17 @@ import { THRESHOLDS, TTL_SECONDS } from './shared/constants';
 import { Alert } from './shared/types';
 import { randomUUID } from 'crypto';
 
+export function checkThresholds(reading: { zoneId: string; timestamp: number; temperature: number; co2: number; humidity: number }): Omit<Alert, 'alertId' | 'ttl'>[] {
+  const hits: Omit<Alert, 'alertId' | 'ttl'>[] = [];
+  if (reading.temperature > THRESHOLDS.temperature.alert)
+    hits.push({ zoneId: reading.zoneId, timestamp: reading.timestamp, type: 'HIGH_TEMP', value: reading.temperature, threshold: THRESHOLDS.temperature.alert });
+  if (reading.co2 > THRESHOLDS.co2.alert)
+    hits.push({ zoneId: reading.zoneId, timestamp: reading.timestamp, type: 'HIGH_CO2', value: reading.co2, threshold: THRESHOLDS.co2.alert });
+  if (reading.humidity > THRESHOLDS.humidity.alert)
+    hits.push({ zoneId: reading.zoneId, timestamp: reading.timestamp, type: 'HIGH_HUMIDITY', value: reading.humidity, threshold: THRESHOLDS.humidity.alert });
+  return hits;
+}
+
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const sns = new SNSClient({});
 
