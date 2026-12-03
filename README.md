@@ -17,11 +17,13 @@ Real-time **Building Management System** dashboard on AWS. Simulates sensor data
 
 ## Using the App
 
-1. **Start the simulator** — click **Start Simulation** in the UI; this triggers Step Functions, which loops a Lambda every 3 seconds publishing MQTT sensor readings to IoT Core.
+1. **Start the simulator** — click **Start Simulation** in the UI; this triggers Step Functions, which loops a Lambda every 3 seconds publishing MQTT sensor readings to IoT Core. Select 5 or 10 minutes in the auto-stop dropdown before starting — the UI countdown will automatically call the stop endpoint when it expires, limiting DynamoDB and InfluxDB write costs.
 2. **Watch the live feed** — the dashboard receives real-time WebSocket pushes as readings arrive; gauges and charts update automatically.
 3. **Ask a question** — type a natural-language query (e.g. "Which zone has the highest CO₂ trend?") and press **Ask**; Bedrock streams a grounded answer token-by-token.
-4. **Stop the simulator** — click **Stop Simulation** to halt the Step Functions loop and stop MQTT publishing.
+4. **Stop the simulator** — click **Stop Simulation** at any time to halt the Step Functions loop immediately; the auto-stop countdown does the same thing automatically at expiry.
 5. **Tear down** — run `./scripts/infra-down.sh` to destroy all resources and stop billing.
+
+> **Note on SQS** — the `bms-alert-queue` receives threshold-breach alerts via SNS fan-out but has no consumer in the current stack. It is scaffolding for a future downstream integration (email, paging, third-party). Messages expire after 4 days.
 
 ---
 
