@@ -166,7 +166,7 @@ export default function App() {
             >{z}</button>
           ))}
         </div>
-        <InfluxChart zoneId={selectedZone} apiUrl={API_URL} />
+        <InfluxChart zoneId={selectedZone} apiUrl={API_URL} running={running} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginTop: '24px' }}>

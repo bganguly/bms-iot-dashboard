@@ -30,16 +30,16 @@ const RANGES: { value: Range; label: string }[] = [
   { value: '7d',  label: '7 d'  },
 ];
 
-interface Props { zoneId: string; apiUrl: string }
+interface Props { zoneId: string; apiUrl: string; running?: boolean }
 
-export function InfluxChart({ zoneId, apiUrl }: Props) {
+export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
   const [metric, setMetric] = useState<Metric>('temperature');
   const [range, setRange]   = useState<Range>('1h');
   const [rows, setRows]     = useState<PlotRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError]   = useState('');
 
-  useEffect(() => {
+  const fetchData = () => {
     if (!apiUrl) return;
     setLoading(true);
     setError('');
@@ -66,7 +66,14 @@ export function InfluxChart({ zoneId, apiUrl }: Props) {
         setError(msg.includes('Failed to fetch') || msg.includes('NetworkError') ? '' : msg);
       })
       .finally(() => setLoading(false));
-  }, [zoneId, range, apiUrl]);
+  };
+
+  useEffect(() => {
+    fetchData();
+    if (!running) return;
+    const id = setInterval(fetchData, 10_000);
+    return () => clearInterval(id);
+  }, [zoneId, range, apiUrl, running]);
 
   const cfg = METRIC_CONFIG[metric];
 
