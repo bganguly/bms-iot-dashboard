@@ -7,7 +7,15 @@ type Metric = 'temperature' | 'co2' | 'humidity';
 type Range = '1h' | '6h' | '24h' | '7d';
 
 interface Row { time: string; temperature: number; co2: number; humidity: number }
-interface PlotRow { ts: number; temperature: number; co2: number; humidity: number }
+interface PlotRow { ts: number; temperature: number | null; co2: number | null; humidity: number | null }
+
+const RANGE_MS: Record<string, number> = {
+  '1h':  1 * 60 * 60 * 1000,
+  '6h':  6 * 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+  '7d':  7 * 24 * 60 * 60 * 1000,
+};
+const GAP_MS = 90_000;
 
 const METRIC_CONFIG: Record<Metric, { label: string; unit: string; color: string }> = {
   temperature: { label: 'Temperature', unit: '°C', color: '#f97316' },
@@ -38,12 +46,20 @@ export function InfluxChart({ zoneId, apiUrl }: Props) {
     fetch(`${apiUrl}/readings/influx/${encodeURIComponent(zoneId)}?range=${range}`)
       .then(r => r.ok ? r.json() : Promise.reject(r.statusText))
       .then((data: Row[]) => {
-        setRows(data.map(r => ({
+        const pts: PlotRow[] = data.map(r => ({
           ts: new Date(r.time).getTime(),
           temperature: r.temperature,
           co2: r.co2,
           humidity: r.humidity,
-        })));
+        }));
+        const withGaps: PlotRow[] = [];
+        pts.forEach((p, i) => {
+          if (i > 0 && p.ts - pts[i - 1].ts > GAP_MS) {
+            withGaps.push({ ts: pts[i - 1].ts + 1, temperature: null, co2: null, humidity: null });
+          }
+          withGaps.push(p);
+        });
+        setRows(withGaps);
       })
       .catch(e => {
         const msg = String(e);
@@ -63,8 +79,9 @@ export function InfluxChart({ zoneId, apiUrl }: Props) {
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
-  const domainMin = rows.length ? rows[0].ts : 'auto';
-  const domainMax = rows.length ? rows[rows.length - 1].ts : 'auto';
+  const now = Date.now();
+  const domainMin = now - (RANGE_MS[range] ?? RANGE_MS['1h']);
+  const domainMax = now;
 
   const btnBase: React.CSSProperties = {
     padding: '3px 10px', fontSize: '0.75rem', borderRadius: '5px',
