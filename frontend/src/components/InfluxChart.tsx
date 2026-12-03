@@ -42,7 +42,10 @@ export function InfluxChart({ zoneId, apiUrl }: Props) {
           time: new Date(r.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         })));
       })
-      .catch(e => setError(String(e)))
+      .catch(e => {
+        const msg = String(e);
+        setError(msg.includes('Failed to fetch') || msg.includes('NetworkError') ? '' : msg);
+      })
       .finally(() => setLoading(false));
   }, [zoneId, range, apiUrl]);
 

@@ -68,7 +68,7 @@ export default function App() {
 
   useEffect(() => {
     if (connected) { setBackendOffline(false); return; }
-    const t = setTimeout(() => setBackendOffline(true), 8000);
+    const t = setTimeout(() => setBackendOffline(true), 3000);
     return () => clearTimeout(t);
   }, [connected]);
 
