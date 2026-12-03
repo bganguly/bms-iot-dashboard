@@ -123,51 +123,9 @@ sequenceDiagram
 
 ## MCP Server (local)
 
-The `mcp-server/` directory is a Python stdio MCP server that talks to the live deployed AWS stack via `boto3`. No Docker required — it runs anywhere Python 3.9+ is installed, including a 2015 MacBook Pro.
+The `mcp-server/` directory is a Python stdio MCP server that gives Claude (Claude Desktop or Kiro) live read access to the deployed AWS stack via `boto3`. No Docker required.
 
-**Tools exposed:**
-
-| Tool | Data source | Description |
-|---|---|---|
-| `get_zone_readings` | DynamoDB | Latest sensor reading for one or all zones |
-| `get_alerts` | DynamoDB | Recent threshold-breach alerts |
-| `query_sensor_history` | DynamoDB | Historical readings for a zone/metric over N hours |
-
-**Run locally:**
-
-```bash
-cd mcp-server
-pip install -r requirements.txt
-python server.py
-```
-
-AWS credentials must be configured (`~/.aws/credentials` or env vars) and the stack must be deployed.
-
-**Wire into Claude Desktop** — add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "bms": {
-      "command": "python",
-      "args": ["/absolute/path/to/bms-iot-dashboard/mcp-server/server.py"]
-    }
-  }
-}
-```
-
-**Wire into Kiro** — add to `.kiro/settings/mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "bms": {
-      "command": "python",
-      "args": ["/absolute/path/to/bms-iot-dashboard/mcp-server/server.py"]
-    }
-  }
-}
-```
+See **[mcp-server/SETUP.md](mcp-server/SETUP.md)** for prerequisites, Claude Desktop / Kiro config, tool reference, and an example conversation.
 
 ---
 
