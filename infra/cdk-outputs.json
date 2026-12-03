@@ -1,11 +1,11 @@
 {
   "BmsStack": {
-    "InfluxAuthSecretArn": "arn:aws:secretsmanager:us-east-1:577479071532:secret:READONLY-InfluxDB-auth-parameters-tlpzbm22el-eoNcnd",
-    "WsApiUrl": "wss://rumnxhqh7j.execute-api.us-east-1.amazonaws.com/prod",
+    "InfluxAuthSecretArn": "arn:aws:secretsmanager:us-east-1:577479071532:secret:READONLY-InfluxDB-auth-parameters-c0f627zsmk-nHUf86",
+    "WsApiUrl": "wss://ympow07h3d.execute-api.us-east-1.amazonaws.com/prod",
     "StateMachineArn": "arn:aws:states:us-east-1:577479071532:stateMachine:bms-simulator",
     "SensorTableName": "bms-sensor-readings",
     "ColdBucket": "bms-cold-storage-577479071532-us-east-1",
-    "InfluxDbEndpoint": "tlpzbm22el-qqm7y4ly4jdqhs.timestream-influxdb.us-east-1.on.aws",
-    "HttpApiUrl": "https://7ckdx4fw0e.execute-api.us-east-1.amazonaws.com"
+    "InfluxDbEndpoint": "c0f627zsmk-qqm7y4ly4jdqhs.timestream-influxdb.us-east-1.on.aws",
+    "HttpApiUrl": "https://nrcb73s6p1.execute-api.us-east-1.amazonaws.com"
   }
 }

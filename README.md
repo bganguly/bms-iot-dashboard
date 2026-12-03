@@ -43,3 +43,12 @@ UI → API GW HTTP → Lambda → Bedrock (Claude) → streaming NL answer
 ```
 
 Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Python 3.12+.
+
+## InfluxDB: Instance vs Cluster
+
+The time-series layer uses **`AWS::Timestream::InfluxDBInstance`** (single-node).
+
+`AWS::Timestream::InfluxDBCluster` with `MULTI_NODE_READ_REPLICAS` was attempted and shelved for two reasons:
+
+1. **Missing `DeploymentType`**: CloudFormation requires it but the AWS docs for the resource type omit it entirely — the error only surfaces at deploy time.
+2. **Marketplace subscription gate**: Even with `DeploymentType: 'MULTI_NODE_READ_REPLICAS'` (the only accepted value), the cluster deploy fails unless the account has an active AWS Marketplace subscription for *Timestream for InfluxDB Read Replicas* (InfluxData Inc., ~$0.06/vCPU-hr). There is no auto-scale-to-zero; the cluster bills continuously while running, making it unsuitable for a demo/interview-prep workload.

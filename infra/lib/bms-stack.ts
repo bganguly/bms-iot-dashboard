@@ -105,7 +105,7 @@ export class BmsStack extends cdk.Stack {
     influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
 
     const influxDb = new cdk.CfnResource(this, 'InfluxDb', {
-      type: 'AWS::Timestream::InfluxDBCluster',
+      type: 'AWS::Timestream::InfluxDBInstance',
       properties: {
         Name: 'bms-influxdb',
         DbInstanceType: 'db.influx.medium',
