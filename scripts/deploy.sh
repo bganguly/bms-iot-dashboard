@@ -214,7 +214,10 @@ VITE_WS_URL=${WS_URL}
 EOF
   npm run build --workspace=frontend
   printf '  Frontend built → frontend/dist/\n'
-  printf '  Deploy dist/ to Cloudflare Pages via git push (auto-deploy wired to main).\n'
+  printf '\n==> Deploying frontend to Cloudflare Pages...\n'
+  cd "$ROOT"
+  npx wrangler pages deploy frontend/dist --project-name bms-iot-dashboard --branch main --commit-dirty=true
+  printf '  Frontend live at https://bms-iot-dashboard.pages.dev\n'
 }
 
 # ── Persist config ────────────────────────────────────────────────────────────
