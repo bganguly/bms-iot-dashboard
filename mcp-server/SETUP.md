@@ -66,6 +66,29 @@ Add to `.kiro/settings/mcp.json` inside the repo:
 
 ---
 
+## Wiring into Claude Code CLI
+
+If you use Claude Code in the terminal rather than Claude Desktop, add the server to `~/.claude/settings.json`. Run this once — it merges the entry without touching anything else in the file:
+
+```bash
+python3 -c "
+import json, pathlib, sys
+p = pathlib.Path.home() / '.claude' / 'settings.json'
+s = json.loads(p.read_text()) if p.exists() else {}
+s.setdefault('mcpServers', {})['bms'] = {
+    'command': 'python',
+    'args': ['$(pwd)/server.py'],
+    'env': {'AWS_REGION': 'us-east-1', 'SENSOR_TABLE': 'bms-sensor-readings', 'ALERTS_TABLE': 'bms-alerts'}
+}
+p.write_text(json.dumps(s, indent=2))
+print('Done —', p)
+"
+```
+
+Run from inside `mcp-server/` so `$(pwd)` resolves to the correct absolute path. Start a new Claude Code session after running it — the CLI spawns `server.py` automatically at startup and the three tools become available.
+
+---
+
 ## Tools
 
 | Tool | Required args | Optional args | Returns |
