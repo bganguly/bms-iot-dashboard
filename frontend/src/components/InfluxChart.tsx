@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from 'recharts';
@@ -38,42 +38,77 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
   const [rows, setRows]     = useState<PlotRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError]   = useState('');
+  const lastTsRef = useRef<number>(0);
 
-  const fetchData = () => {
+  const toPlotRows = (data: Row[], afterTs = 0): PlotRow[] => {
+    const pts = data
+      .map(r => ({
+        ts: new Date(r.time).getTime(),
+        temperature: r.temperature,
+        co2: r.co2,
+        humidity: r.humidity,
+      }))
+      .filter(p => p.ts > afterTs);
+    const out: PlotRow[] = [];
+    pts.forEach((p, i) => {
+      const prev = i === 0 ? (afterTs > 0 ? { ts: afterTs } : null) : pts[i - 1];
+      if (prev && p.ts - prev.ts > GAP_MS)
+        out.push({ ts: prev.ts + 1, temperature: null, co2: null, humidity: null });
+      out.push(p);
+    });
+    return out;
+  };
+
+  const fullFetch = useCallback(() => {
     if (!apiUrl) return;
     setLoading(true);
     setError('');
     fetch(`${apiUrl}/readings/influx/${encodeURIComponent(zoneId)}?range=${range}`)
       .then(r => r.ok ? r.json() : Promise.reject(r.statusText))
       .then((data: Row[]) => {
-        const pts: PlotRow[] = data.map(r => ({
-          ts: new Date(r.time).getTime(),
-          temperature: r.temperature,
-          co2: r.co2,
-          humidity: r.humidity,
-        }));
-        const withGaps: PlotRow[] = [];
-        pts.forEach((p, i) => {
-          if (i > 0 && p.ts - pts[i - 1].ts > GAP_MS) {
-            withGaps.push({ ts: pts[i - 1].ts + 1, temperature: null, co2: null, humidity: null });
-          }
-          withGaps.push(p);
-        });
-        setRows(withGaps);
+        const plotRows = toPlotRows(data);
+        const realPts = plotRows.filter(p => p.temperature !== null);
+        lastTsRef.current = realPts.length ? realPts[realPts.length - 1].ts : 0;
+        setRows(plotRows);
       })
       .catch(e => {
         const msg = String(e);
         setError(msg.includes('Failed to fetch') || msg.includes('NetworkError') ? '' : msg);
       })
       .finally(() => setLoading(false));
-  };
+  }, [zoneId, range, apiUrl]);
+
+  const incrementalFetch = useCallback(() => {
+    if (!apiUrl) return;
+    fetch(`${apiUrl}/readings/influx/${encodeURIComponent(zoneId)}?range=1h`)
+      .then(r => r.ok ? r.json() : Promise.reject(r.statusText))
+      .then((data: Row[]) => {
+        const newPts = toPlotRows(data, lastTsRef.current);
+        if (!newPts.length) return;
+        const realNew = newPts.filter(p => p.temperature !== null);
+        if (realNew.length) lastTsRef.current = realNew[realNew.length - 1].ts;
+        setRows(prev => {
+          const realPrev = prev.filter(p => p.temperature !== null);
+          const lastPrev = realPrev[realPrev.length - 1];
+          const gap = lastPrev && realNew.length && realNew[0].ts - lastPrev.ts > GAP_MS
+            ? [{ ts: lastPrev.ts + 1, temperature: null, co2: null, humidity: null } as PlotRow]
+            : [];
+          return [...prev, ...gap, ...newPts];
+        });
+      })
+      .catch(() => {});
+  }, [zoneId, apiUrl]);
 
   useEffect(() => {
-    fetchData();
+    lastTsRef.current = 0;
+    fullFetch();
+  }, [fullFetch]);
+
+  useEffect(() => {
     if (!running) return;
-    const id = setInterval(fetchData, 10_000);
+    const id = setInterval(incrementalFetch, 10_000);
     return () => clearInterval(id);
-  }, [zoneId, range, apiUrl, running]);
+  }, [running, incrementalFetch]);
 
   const cfg = METRIC_CONFIG[metric];
 
@@ -118,7 +153,7 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
         </div>
       </div>
 
-      {loading && <div style={{ textAlign: 'center', color: '#64748b', fontSize: '0.8rem', padding: '32px 0' }}>Loading…</div>}
+      {loading && rows.length === 0 && <div style={{ textAlign: 'center', color: '#64748b', fontSize: '0.8rem', padding: '32px 0' }}>Loading…</div>}
       {error   && <div style={{ textAlign: 'center', color: '#ef4444', fontSize: '0.8rem', padding: '32px 0' }}>{error}</div>}
       {!loading && !error && rows.length === 0 && (
         <div style={{ textAlign: 'center', color: '#64748b', fontSize: '0.8rem', padding: '32px 0' }}>
@@ -126,7 +161,7 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
         </div>
       )}
 
-      {!loading && !error && rows.length > 0 && (
+      {!error && rows.length > 0 && (
         <ResponsiveContainer width="100%" height={200}>
           <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#1e3a5f" />
