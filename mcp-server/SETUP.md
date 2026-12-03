@@ -14,7 +14,7 @@ The MCP server is a Python stdio process that gives Claude live read access to t
 Install dependencies (run from inside `mcp-server/`):
 
 ```bash
-pip install -r requirements.txt
+python3 -m pip install -r requirements.txt
 ```
 
 ---
