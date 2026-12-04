@@ -85,15 +85,19 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
       .then((data: Row[]) => {
         const newPts = toPlotRows(data, lastTsRef.current);
         if (!newPts.length) return;
-        const realNew = newPts.filter(p => p.temperature !== null);
-        if (realNew.length) lastTsRef.current = realNew[realNew.length - 1].ts;
         setRows(prev => {
           const realPrev = prev.filter(p => p.temperature !== null);
           const lastPrev = realPrev[realPrev.length - 1];
-          const gap = lastPrev && realNew.length && realNew[0].ts - lastPrev.ts > GAP_MS
-            ? [{ ts: Math.round((lastPrev.ts + realNew[0].ts) / 2), temperature: null, co2: null, humidity: null } as PlotRow]
+          const lastPrevTs = lastPrev?.ts ?? 0;
+          const trulyNew = newPts.filter(p => p.ts > lastPrevTs);
+          if (!trulyNew.length) return prev;
+          const trulyNewReal = trulyNew.filter(p => p.temperature !== null);
+          if (!trulyNewReal.length) return prev;
+          lastTsRef.current = trulyNewReal[trulyNewReal.length - 1].ts;
+          const gap = trulyNewReal[0].ts - lastPrevTs > GAP_MS
+            ? [{ ts: Math.round((lastPrevTs + trulyNewReal[0].ts) / 2), temperature: null, co2: null, humidity: null } as PlotRow]
             : [];
-          return [...prev, ...gap, ...newPts];
+          return [...prev, ...gap, ...trulyNew];
         });
       })
       .catch(() => {});
