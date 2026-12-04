@@ -110,21 +110,26 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
     return () => clearInterval(id);
   }, [running, incrementalFetch]);
 
-  const segments = useMemo<PlotRow[][]>(() => {
+  const { chartData, segKeys } = useMemo(() => {
     const real = rows.filter(r => r.temperature !== null);
-    if (!real.length) return [];
+    if (!real.length) return { chartData: [] as Record<string, number>[], segKeys: [] as string[] };
     const segs: PlotRow[][] = [];
     let cur: PlotRow[] = [real[0]];
     for (let i = 1; i < real.length; i++) {
-      if (real[i].ts - real[i - 1].ts > GAP_MS) {
-        segs.push(cur);
-        cur = [];
-      }
+      if (real[i].ts - real[i - 1].ts > GAP_MS) { segs.push(cur); cur = []; }
       cur.push(real[i]);
     }
     segs.push(cur);
-    return segs;
-  }, [rows]);
+    const keys = segs.map((_, i) => `s${i}`);
+    const pts: Record<string, number>[] = [];
+    segs.forEach((seg, si) => {
+      seg.forEach(r => {
+        const val = r[metric as keyof PlotRow] as number;
+        pts.push({ ts: r.ts, [keys[si]]: val });
+      });
+    });
+    return { chartData: pts, segKeys: keys };
+  }, [rows, metric]);
 
   const cfg = METRIC_CONFIG[metric];
 
@@ -172,15 +177,15 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
 
       {loading && rows.length === 0 && <div style={{ textAlign: 'center', color: '#64748b', fontSize: '0.8rem', padding: '32px 0' }}>Loading…</div>}
       {error   && <div style={{ textAlign: 'center', color: '#ef4444', fontSize: '0.8rem', padding: '32px 0' }}>{error}</div>}
-      {!loading && !error && rows.length === 0 && (
+      {!loading && !error && chartData.length === 0 && (
         <div style={{ textAlign: 'center', color: '#64748b', fontSize: '0.8rem', padding: '32px 0' }}>
           No data for this range — start the simulation to populate InfluxDB.
         </div>
       )}
 
-      {!error && rows.length > 0 && (
+      {!error && chartData.length > 0 && (
         <ResponsiveContainer width="100%" height={200}>
-          <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
+          <LineChart data={chartData} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#1e3a5f" />
             <XAxis dataKey="ts" type="number" scale="time" domain={domain} tickFormatter={tickFormatter} tick={{ fill: '#64748b', fontSize: 10 }} interval="preserveStartEnd" />
             <YAxis tick={{ fill: '#64748b', fontSize: 10 }} unit={cfg.unit} width={48} />
@@ -191,8 +196,8 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
               labelFormatter={(ts: number) => new Date(ts).toLocaleString()}
               formatter={(v: number) => [`${v.toFixed(1)} ${cfg.unit}`, cfg.label]}
             />
-            {segments.map((seg, i) => (
-              <Line key={i} data={seg} type="monotone" dataKey={metric} stroke={cfg.color} dot={false} strokeWidth={2} isAnimationActive={false} />
+            {segKeys.map(k => (
+              <Line key={k} type="monotone" dataKey={k} stroke={cfg.color} dot={false} strokeWidth={2} isAnimationActive={false} name={cfg.label} />
             ))}
           </LineChart>
         </ResponsiveContainer>
