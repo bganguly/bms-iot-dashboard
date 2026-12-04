@@ -1,4 +1,7 @@
 node_modules
 backend
 infra
-mcp-server
+scripts
+.git
+frontend/node_modules
+frontend/src
