@@ -3,6 +3,7 @@ dist/
 cdk.out/
 *.js.map
 .env
+.env.*
 *.d.ts
 frontend/dist/
 pycache/
