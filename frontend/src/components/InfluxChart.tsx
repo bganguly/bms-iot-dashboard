@@ -53,7 +53,7 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
     pts.forEach((p, i) => {
       const prev = i === 0 ? (afterTs > 0 ? { ts: afterTs } : null) : pts[i - 1];
       if (prev && p.ts - prev.ts > GAP_MS)
-        out.push({ ts: prev.ts + 1, temperature: null, co2: null, humidity: null });
+        out.push({ ts: Math.round((prev.ts + p.ts) / 2), temperature: null, co2: null, humidity: null });
       out.push(p);
     });
     return out;
@@ -91,7 +91,7 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
           const realPrev = prev.filter(p => p.temperature !== null);
           const lastPrev = realPrev[realPrev.length - 1];
           const gap = lastPrev && realNew.length && realNew[0].ts - lastPrev.ts > GAP_MS
-            ? [{ ts: lastPrev.ts + 1, temperature: null, co2: null, humidity: null } as PlotRow]
+            ? [{ ts: Math.round((lastPrev.ts + realNew[0].ts) / 2), temperature: null, co2: null, humidity: null } as PlotRow]
             : [];
           return [...prev, ...gap, ...newPts];
         });
