@@ -2,11 +2,26 @@
   "name": "bms-iot-dashboard",
   "version": "1.0.0",
   "private": true,
-  "workspaces": ["infra", "backend", "frontend"],
+  "workspaces": [
+    "infra",
+    "backend",
+    "frontend"
+  ],
   "scripts": {
     "build:infra": "npm run build --workspace=infra",
     "build:backend": "npm run build --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
-    "build": "npm run build:backend && npm run build:infra && npm run build:frontend"
+    "build": "npm run build:backend && npm run build:infra && npm run build:frontend",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.2"
+  },
+  "lint-staged": {
+    "frontend/src/**/*.{ts,tsx}": [
+      "prettier --write"
+    ]
   }
 }
