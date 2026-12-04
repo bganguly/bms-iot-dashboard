@@ -110,6 +110,22 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
     return () => clearInterval(id);
   }, [running, incrementalFetch]);
 
+  const segments = useMemo<PlotRow[][]>(() => {
+    const real = rows.filter(r => r.temperature !== null);
+    if (!real.length) return [];
+    const segs: PlotRow[][] = [];
+    let cur: PlotRow[] = [real[0]];
+    for (let i = 1; i < real.length; i++) {
+      if (real[i].ts - real[i - 1].ts > GAP_MS) {
+        segs.push(cur);
+        cur = [];
+      }
+      cur.push(real[i]);
+    }
+    segs.push(cur);
+    return segs;
+  }, [rows]);
+
   const cfg = METRIC_CONFIG[metric];
 
   const tickFormatter = (ts: number) => {
@@ -175,7 +191,9 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
               labelFormatter={(ts: number) => new Date(ts).toLocaleString()}
               formatter={(v: number) => [`${v.toFixed(1)} ${cfg.unit}`, cfg.label]}
             />
-            <Line type="monotone" dataKey={metric} stroke={cfg.color} dot={false} strokeWidth={2} connectNulls={false} isAnimationActive={false} />
+            {segments.map((seg, i) => (
+              <Line key={i} data={seg} type="monotone" dataKey={metric} stroke={cfg.color} dot={false} strokeWidth={2} isAnimationActive={false} />
+            ))}
           </LineChart>
         </ResponsiveContainer>
       )}
