@@ -282,6 +282,8 @@ export class BmsStack extends cdk.Stack {
     alertsTable.grantReadData(queryBedrockFn);
     alertsTable.grantReadData(getAlertsFn);
     connectionsTable.grantReadData(alertProcessorFn);
+    connectionsTable.grantReadData(simStartFn);
+    connectionsTable.grantReadData(simStopFn);
     simStateTable.grantReadWriteData(simStartFn);
     simStateTable.grantReadWriteData(simStopFn);
     simStateTable.grantReadData(stateMachine);
@@ -305,6 +307,16 @@ export class BmsStack extends cdk.Stack {
     }));
 
     alertProcessorFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['execute-api:ManageConnections'],
+      resources: ['*'],
+    }));
+
+    simStartFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['execute-api:ManageConnections'],
+      resources: ['*'],
+    }));
+
+    simStopFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['execute-api:ManageConnections'],
       resources: ['*'],
     }));
@@ -361,6 +373,10 @@ export class BmsStack extends cdk.Stack {
 
     iotIngestFn.addEnvironment('WS_ENDPOINT', wsStage.callbackUrl);
     alertProcessorFn.addEnvironment('WS_ENDPOINT', wsStage.callbackUrl);
+    simStartFn.addEnvironment('WS_ENDPOINT', wsStage.callbackUrl);
+    simStartFn.addEnvironment('CONNECTIONS_TABLE', connectionsTable.tableName);
+    simStopFn.addEnvironment('WS_ENDPOINT', wsStage.callbackUrl);
+    simStopFn.addEnvironment('CONNECTIONS_TABLE', connectionsTable.tableName);
 
     // ── API Gateway HTTP ──────────────────────────────────────────────────
     const httpApi = new apigateway.HttpApi(this, 'HttpApi', {

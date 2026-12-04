@@ -12,7 +12,7 @@ const WS_URL = import.meta.env.VITE_WS_URL ?? '';
 
 const ZONES = ['A1', 'A2', 'B1', 'B2'];
 
-const WS_IDLE_MS = 15_000;
+const WS_IDLE_MS = 6_000;
 
 export default function App() {
   const [readings, setReadings] = useState<Record<string, SensorReading>>({});
@@ -60,7 +60,14 @@ export default function App() {
   };
 
   const onMessage = useCallback((msg: { type: string; data: unknown }) => {
-    if (msg.type === 'reading') {
+    if (msg.type === 'sim_started') {
+      setRunning(true);
+    } else if (msg.type === 'sim_stopped') {
+      clearCountdown();
+      if (wsIdleRef.current) { clearTimeout(wsIdleRef.current); wsIdleRef.current = null; }
+      setRunning(false);
+      setReadings({});
+    } else if (msg.type === 'reading') {
       const r = msg.data as SensorReading;
       setReadings(prev => ({ ...prev, [r.zoneId]: r }));
       setRunning(true);
