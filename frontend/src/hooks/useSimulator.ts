@@ -1,8 +1,4 @@
-import { useState } from 'react';
-
-export function useSimulator(apiUrl: string) {
-  const [running, setRunning] = useState(false);
-
+export function useSimulator(apiUrl: string, setRunning: (v: boolean) => void) {
   const start = async () => {
     if (!apiUrl) return;
     setRunning(true);
@@ -15,5 +11,5 @@ export function useSimulator(apiUrl: string) {
     await fetch(`${apiUrl}/simulate/stop`, { method: 'POST' });
   };
 
-  return { running, start, stop };
+  return { start, stop };
 }

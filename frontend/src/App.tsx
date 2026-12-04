@@ -12,15 +12,19 @@ const WS_URL = import.meta.env.VITE_WS_URL ?? '';
 
 const ZONES = ['A1', 'A2', 'B1', 'B2'];
 
+const WS_IDLE_MS = 15_000;
+
 export default function App() {
   const [readings, setReadings] = useState<Record<string, SensorReading>>({});
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [selectedZone, setSelectedZone] = useState('A1');
   const [autoStopMins, setAutoStopMins] = useState(5);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [running, setRunning] = useState(false);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const wsIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { running, start: startSim, stop: stopSim } = useSimulator(API_URL);
+  const { start: startSim, stop: stopSim } = useSimulator(API_URL, setRunning);
 
   const clearCountdown = () => {
     if (countdownRef.current) {
@@ -32,6 +36,7 @@ export default function App() {
 
   const handleStop = useCallback(async () => {
     clearCountdown();
+    if (wsIdleRef.current) { clearTimeout(wsIdleRef.current); wsIdleRef.current = null; }
     await stopSim();
     setReadings({});
   }, [stopSim]);
@@ -58,6 +63,12 @@ export default function App() {
     if (msg.type === 'reading') {
       const r = msg.data as SensorReading;
       setReadings(prev => ({ ...prev, [r.zoneId]: r }));
+      setRunning(true);
+      if (wsIdleRef.current) clearTimeout(wsIdleRef.current);
+      wsIdleRef.current = setTimeout(() => {
+        setRunning(false);
+        setReadings({});
+      }, WS_IDLE_MS);
     } else if (msg.type === 'alert') {
       setAlerts(prev => [msg.data as Alert, ...prev].slice(0, 50));
     }
