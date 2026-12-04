@@ -1,5 +1,15 @@
 import asyncio
 import json
+import logging
+import sys
+
+logging.basicConfig(
+    filename="/tmp/bms-mcp.log",
+    level=logging.DEBUG,
+    format="%(asctime)s %(levelname)s %(message)s",
+)
+logging.info("server.py starting (pid=%s)", __import__("os").getpid())
+
 from mcp.server.mcpserver import MCPServer
 from tools import get_zone_readings, get_alerts, query_sensor_history
 
@@ -25,4 +35,10 @@ def query_sensor_history_tool(zone_id: str, metric: str = "temperature", hours: 
 
 
 if __name__ == "__main__":
-    asyncio.run(app.run_stdio_async())
+    logging.info("entering run_stdio_async")
+    try:
+        asyncio.run(app.run_stdio_async())
+        logging.info("run_stdio_async exited cleanly")
+    except Exception as exc:
+        logging.exception("run_stdio_async raised: %s", exc)
+        sys.exit(1)
