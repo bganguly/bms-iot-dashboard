@@ -189,10 +189,10 @@ VITE_WS_URL=${WS_URL}
 EOF
   npm run build --workspace=frontend
   printf '  Frontend built → frontend/dist/\n'
-  printf '\n==> Deploying frontend to Cloudflare Pages...\n'
+  printf '\n==> Deploying frontend to Cloudflare Workers...\n'
   cd "$ROOT"
-  npx wrangler pages deploy frontend/dist --project-name bms-iot-dashboard --branch main --commit-dirty=true
-  printf '  Frontend live at https://bms-iot-dashboard.pages.dev\n'
+  npx wrangler deploy
+  printf '  Frontend live at https://bms-iot-dashboard.gangulybikramjit.workers.dev\n'
 }
 
 # ── Persist config ────────────────────────────────────────────────────────────
@@ -250,7 +250,7 @@ _post_deploy_checks() {
   (( _CF > 0 )) && printf '\n  !! %d CHECK(S) FAILED — review above\n' "$_CF" >&2 || true
   printf '\n  HTTP API  : %s\n' "$HTTP_URL"
   printf '  WS  API   : %s\n' "$WS_URL"
-  printf '  Frontend  : https://bms-iot-dashboard.pages.dev/\n'
+  printf '  Frontend  : https://bms-iot-dashboard.gangulybikramjit.workers.dev/\n'
   printf '\nTear down: ./scripts/infra-down.sh\n'
 }
 
