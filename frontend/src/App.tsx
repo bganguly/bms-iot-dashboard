@@ -84,89 +84,94 @@ export default function App() {
     `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
   return (
-    <div style={{ padding: '24px', maxWidth: '1200px', margin: '0 auto' }}>
-      {backendOffline && (
-        <div style={{
-          marginBottom: '20px', padding: '14px 20px', borderRadius: '10px',
-          background: '#1e1a2e', border: '1px solid #7c3aed',
-          color: '#c4b5fd', fontSize: '0.875rem', lineHeight: '1.5',
-        }}>
-          <strong style={{ color: '#a78bfa' }}>Backend offline.</strong>{' '}
-          The AWS stack is not reachable. To restore, run:
-          <code style={{
-            display: 'inline-block', margin: '0 6px',
-            padding: '1px 8px', borderRadius: '4px',
-            background: '#2d1f5e', color: '#e9d5ff', fontFamily: 'monospace',
-          }}>./scripts/deploy.sh</code>
-          (~15 min). To shut down permanently, run{' '}
-          <code style={{
-            display: 'inline-block', margin: '0 6px',
-            padding: '1px 8px', borderRadius: '4px',
-            background: '#2d1f5e', color: '#e9d5ff', fontFamily: 'monospace',
-          }}>./scripts/infra-down.sh</code>.
+    <>
+      <nav style={{
+        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 40,
+        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        background: 'rgba(15,23,42,0.9)', backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
+      }}>
+        <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 24px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '56px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <a
+                href="https://bganguly.github.io/?open=bms_iot_dashboard"
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '6px',
+                  fontSize: '0.8rem', color: '#94a3b8', textDecoration: 'none',
+                  transition: 'color 0.15s',
+                }}
+                onMouseEnter={e => (e.currentTarget.style.color = '#f1f5f9')}
+                onMouseLeave={e => (e.currentTarget.style.color = '#94a3b8')}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M5 12l7-7M5 12l7 7"/></svg>
+                Portfolio
+              </a>
+              <div style={{ width: '1px', height: '16px', background: 'rgba(255,255,255,0.1)' }} />
+              <span style={{ fontSize: '0.95rem', fontWeight: 700, color: '#f1f5f9' }}>BMS IoT Dashboard</span>
+              <span style={{ fontSize: '0.75rem', color: '#475569', display: 'none' as const }}
+                    className="hidden-mobile">Building Management System · AWS IoT Core + InfluxDB + Claude</span>
+            </div>
+            <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.75rem', color: connected ? '#22c55e' : '#ef4444' }}>
+                ● {connected ? 'Live' : 'Disconnected'}
+              </span>
+              {running && countdown !== null && (
+                <span style={{ fontSize: '0.75rem', color: '#fbbf24', fontVariantNumeric: 'tabular-nums' }}>
+                  Auto-stop {fmtCountdown(countdown)}
+                </span>
+              )}
+              {!running && (
+                <select
+                  value={autoStopMins}
+                  onChange={e => setAutoStopMins(Number(e.target.value))}
+                  style={{
+                    background: '#1e293b', border: '1px solid #334155', borderRadius: '6px',
+                    color: '#94a3b8', fontSize: '0.8rem', padding: '4px 8px', cursor: 'pointer',
+                  }}
+                >
+                  <option value={5}>5 min</option>
+                  <option value={10}>10 min</option>
+                </select>
+              )}
+              <button
+                onClick={running ? handleStop : handleStart}
+                style={{
+                  padding: '6px 18px', borderRadius: '8px', border: 'none',
+                  cursor: 'pointer', fontWeight: 600,
+                  background: running ? '#ef4444' : '#3b82f6',
+                  color: '#fff', fontSize: '0.85rem',
+                }}
+              >
+                {running ? 'Stop' : 'Start Simulation'}
+              </button>
+            </div>
+          </div>
         </div>
-      )}
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
-        <div>
-          <a
-            href="https://bganguly.github.io/?open=bms_iot_dashboard"
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: '5px',
-              fontSize: '0.75rem', color: '#94a3b8', textDecoration: 'none',
-              marginBottom: '6px', transition: 'color 0.15s',
-            }}
-            onMouseEnter={e => (e.currentTarget.style.color = '#cbd5e1')}
-            onMouseLeave={e => (e.currentTarget.style.color = '#94a3b8')}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M5 12l7-7M5 12l7 7"/></svg>
-            Portfolio
-          </a>
-          <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700, color: '#f1f5f9' }}>
-            BMS IoT Dashboard
-          </h1>
-          <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
-            Building Management System · AWS IoT Core + InfluxDB + Claude
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <span style={{ fontSize: '0.75rem', color: connected ? '#22c55e' : '#ef4444' }}>
-            ● {connected ? 'Live' : 'Disconnected'}
-          </span>
-          {running && countdown !== null && (
-            <span style={{ fontSize: '0.75rem', color: '#fbbf24', fontVariantNumeric: 'tabular-nums' }}>
-              Auto-stop {fmtCountdown(countdown)}
-            </span>
-          )}
-          {!running && (
-            <select
-              value={autoStopMins}
-              onChange={e => setAutoStopMins(Number(e.target.value))}
-              style={{
-                background: '#1e293b', border: '1px solid #334155', borderRadius: '6px',
-                color: '#94a3b8', fontSize: '0.8rem', padding: '4px 8px', cursor: 'pointer',
-              }}
-            >
-              <option value={5}>5 min</option>
-              <option value={10}>10 min</option>
-            </select>
-          )}
-          <button
-            onClick={running ? handleStop : handleStart}
-            style={{
-              padding: '8px 20px',
-              borderRadius: '8px',
-              border: 'none',
-              cursor: 'pointer',
-              fontWeight: 600,
-              background: running ? '#ef4444' : '#3b82f6',
-              color: '#fff',
-              fontSize: '0.9rem',
-            }}
-          >
-            {running ? 'Stop Simulation' : 'Start Simulation'}
-          </button>
-        </div>
-      </header>
+      </nav>
+
+      <div style={{ padding: '24px', paddingTop: '80px', maxWidth: '1200px', margin: '0 auto' }}>
+        {backendOffline && (
+          <div style={{
+            marginBottom: '20px', padding: '14px 20px', borderRadius: '10px',
+            background: '#1e1a2e', border: '1px solid #7c3aed',
+            color: '#c4b5fd', fontSize: '0.875rem', lineHeight: '1.5',
+          }}>
+            <strong style={{ color: '#a78bfa' }}>Backend offline.</strong>{' '}
+            The AWS stack is not reachable. To restore, run:
+            <code style={{
+              display: 'inline-block', margin: '0 6px',
+              padding: '1px 8px', borderRadius: '4px',
+              background: '#2d1f5e', color: '#e9d5ff', fontFamily: 'monospace',
+            }}>./scripts/deploy.sh</code>
+            (~15 min). To shut down permanently, run{' '}
+            <code style={{
+              display: 'inline-block', margin: '0 6px',
+              padding: '1px 8px', borderRadius: '4px',
+              background: '#2d1f5e', color: '#e9d5ff', fontFamily: 'monospace',
+            }}>./scripts/infra-down.sh</code>.
+          </div>
+        )}
 
       <ZoneGrid readings={readings} />
 
@@ -195,5 +200,6 @@ export default function App() {
         <NLQuery apiUrl={API_URL} />
       </div>
     </div>
+    </>
   );
 }
