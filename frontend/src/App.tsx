@@ -27,6 +27,8 @@ export default function App() {
   const stoppingRef = useRef(false);
   const autoStopMinsRef = useRef(autoStopMins);
   autoStopMinsRef.current = autoStopMins; // keep current across renders
+  const runningRef = useRef(running);
+  runningRef.current = running; // keep current across renders
 
   const { start: startSim, stop: stopSim } = useSimulator(API_URL, setRunning);
   const stopSimRef = useRef(stopSim);
@@ -111,6 +113,7 @@ export default function App() {
         }
       }, 1000);
     } else if (msg.type === "sim_stopped") {
+      if (!runningRef.current) return;
       stoppingRef.current = true;
       setStopping(true);
       clearCountdown();
