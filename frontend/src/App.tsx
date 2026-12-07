@@ -13,12 +13,13 @@ const WS_URL = import.meta.env.VITE_WS_URL ?? "";
 const ZONES = ["A1", "A2", "B1", "B2"];
 
 const WS_IDLE_MS = 6_000;
+const DEFAULT_AUTO_STOP_MINS = 1;
 
 export default function App() {
   const [readings, setReadings] = useState<Record<string, SensorReading>>({});
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [selectedZone, setSelectedZone] = useState("A1");
-  const [autoStopMins, setAutoStopMins] = useState(1);
+  const [autoStopMins, setAutoStopMins] = useState(DEFAULT_AUTO_STOP_MINS);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -161,7 +162,7 @@ export default function App() {
 
   useEffect(() => {
     if (!API_URL) return;
-    const AUTO_SECS = 15;
+    const AUTO_SECS = DEFAULT_AUTO_STOP_MINS * 60;
     startSim();
     setCountdown(AUTO_SECS);
     let remaining = AUTO_SECS;
