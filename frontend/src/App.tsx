@@ -25,8 +25,12 @@ export default function App() {
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppingRef = useRef(false);
+  const autoStopMinsRef = useRef(autoStopMins);
+  autoStopMinsRef.current = autoStopMins; // keep current across renders
 
   const { start: startSim, stop: stopSim } = useSimulator(API_URL, setRunning);
+  const stopSimRef = useRef(stopSim);
+  stopSimRef.current = stopSim; // keep current across renders
 
   const clearCountdown = () => {
     if (countdownRef.current) {
@@ -83,6 +87,29 @@ export default function App() {
       stoppingRef.current = false;
       setStopping(false);
       setRunning(true);
+      if (countdownRef.current) clearInterval(countdownRef.current);
+      const totalSecs = autoStopMinsRef.current * 60;
+      setCountdown(totalSecs);
+      let remaining = totalSecs;
+      countdownRef.current = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          if (countdownRef.current) clearInterval(countdownRef.current);
+          countdownRef.current = null;
+          setCountdown(null);
+          stoppingRef.current = true;
+          setStopping(true);
+          if (wsIdleRef.current) {
+            clearTimeout(wsIdleRef.current);
+            wsIdleRef.current = null;
+          }
+          setAutoStopMins(0.25);
+          stopSimRef.current();
+          setReadings({});
+        } else {
+          setCountdown(remaining);
+        }
+      }, 1000);
     } else if (msg.type === "sim_stopped") {
       stoppingRef.current = true;
       setStopping(true);
