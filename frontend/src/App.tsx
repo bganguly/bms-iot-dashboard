@@ -23,6 +23,7 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stoppingRef = useRef(false);
 
   const { start: startSim, stop: stopSim } = useSimulator(API_URL, setRunning);
 
@@ -35,6 +36,7 @@ export default function App() {
   };
 
   const handleStop = useCallback(async () => {
+    stoppingRef.current = true;
     clearCountdown();
     if (wsIdleRef.current) {
       clearTimeout(wsIdleRef.current);
@@ -45,6 +47,7 @@ export default function App() {
   }, [stopSim]);
 
   const handleStart = async () => {
+    stoppingRef.current = false;
     await startSim();
     const totalSecs = autoStopMins * 60;
     setCountdown(totalSecs);
@@ -55,6 +58,11 @@ export default function App() {
         if (countdownRef.current) clearInterval(countdownRef.current);
         countdownRef.current = null;
         setCountdown(null);
+        stoppingRef.current = true;
+        if (wsIdleRef.current) {
+          clearTimeout(wsIdleRef.current);
+          wsIdleRef.current = null;
+        }
         stopSim();
         setReadings({});
       } else {
@@ -65,6 +73,7 @@ export default function App() {
 
   const onMessage = useCallback((msg: { type: string; data: unknown }) => {
     if (msg.type === "sim_started") {
+      stoppingRef.current = false;
       setRunning(true);
     } else if (msg.type === "sim_stopped") {
       clearCountdown();
@@ -75,6 +84,7 @@ export default function App() {
       setRunning(false);
       setReadings({});
     } else if (msg.type === "reading") {
+      if (stoppingRef.current) return;
       const r = msg.data as SensorReading;
       setReadings((prev) => ({ ...prev, [r.zoneId]: r }));
       setRunning(true);
@@ -123,6 +133,11 @@ export default function App() {
         if (countdownRef.current) clearInterval(countdownRef.current);
         countdownRef.current = null;
         setCountdown(null);
+        stoppingRef.current = true;
+        if (wsIdleRef.current) {
+          clearTimeout(wsIdleRef.current);
+          wsIdleRef.current = null;
+        }
         stopSim();
         setReadings({});
       } else {
