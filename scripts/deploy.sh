@@ -268,3 +268,5 @@ else
   _persist_config
   _post_deploy_checks
 fi
+
+exit 0
