@@ -87,7 +87,10 @@ export default function App() {
     }
   }, []);
 
-  const { connected } = useWebSocket(WS_URL, onMessage);
+  const { connected, connecting: wsConnecting } = useWebSocket(
+    WS_URL,
+    onMessage,
+  );
   const [backendOffline, setBackendOffline] = useState(false);
 
   useEffect(() => {
@@ -106,6 +109,28 @@ export default function App() {
       .then((data: Alert[]) => setAlerts(data.slice(0, 50)))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!API_URL) return;
+    const AUTO_SECS = 15;
+    startSim();
+    setCountdown(AUTO_SECS);
+    countdownRef.current = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev === null || prev <= 1) {
+          if (countdownRef.current) clearInterval(countdownRef.current);
+          countdownRef.current = null;
+          stopSim();
+          setReadings({});
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => {
+      if (countdownRef.current) clearInterval(countdownRef.current);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fmtCountdown = (secs: number) =>
     `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
@@ -183,14 +208,40 @@ export default function App() {
               marginLeft: "auto",
             }}
           >
-            <span
-              style={{
-                fontSize: "0.75rem",
-                color: connected ? "#22c55e" : "#ef4444",
-              }}
-            >
-              ● {connected ? "Live" : "Disconnected"}
-            </span>
+            {wsConnecting ? (
+              <span
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  fontSize: "0.75rem",
+                  color: "#94a3b8",
+                }}
+              >
+                <span
+                  style={{
+                    display: "inline-block",
+                    width: "12px",
+                    height: "12px",
+                    borderRadius: "50%",
+                    border: "2px solid rgba(148,163,184,0.3)",
+                    borderTopColor: "#94a3b8",
+                    animation: "spin 0.7s linear infinite",
+                    flexShrink: 0,
+                  }}
+                />
+                Getting WebSocket…
+              </span>
+            ) : (
+              <span
+                style={{
+                  fontSize: "0.75rem",
+                  color: connected ? "#22c55e" : "#ef4444",
+                }}
+              >
+                ● {connected ? "Live" : "Disconnected"}
+              </span>
+            )}
             {running && countdown !== null && (
               <span
                 style={{
@@ -216,6 +267,7 @@ export default function App() {
                   cursor: "pointer",
                 }}
               >
+                <option value={0.25}>15 sec</option>
                 <option value={5}>5 min</option>
                 <option value={10}>10 min</option>
               </select>
