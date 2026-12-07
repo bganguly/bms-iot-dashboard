@@ -18,7 +18,7 @@ export default function App() {
   const [readings, setReadings] = useState<Record<string, SensorReading>>({});
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [selectedZone, setSelectedZone] = useState("A1");
-  const [autoStopMins, setAutoStopMins] = useState(0.25);
+  const [autoStopMins, setAutoStopMins] = useState(1);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -323,7 +323,7 @@ export default function App() {
                   cursor: "pointer",
                 }}
               >
-                <option value={0.25}>15 sec</option>
+                <option value={1}>1 min</option>
                 <option value={5}>5 min</option>
                 <option value={10}>10 min</option>
               </select>
