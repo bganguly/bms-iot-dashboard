@@ -48,17 +48,18 @@ export default function App() {
     await startSim();
     const totalSecs = autoStopMins * 60;
     setCountdown(totalSecs);
+    let remaining = totalSecs;
     countdownRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev === null || prev <= 1) {
-          if (countdownRef.current) clearInterval(countdownRef.current);
-          countdownRef.current = null;
-          stopSim();
-          setReadings({});
-          return null;
-        }
-        return prev - 1;
-      });
+      remaining -= 1;
+      if (remaining <= 0) {
+        if (countdownRef.current) clearInterval(countdownRef.current);
+        countdownRef.current = null;
+        setCountdown(null);
+        stopSim();
+        setReadings({});
+      } else {
+        setCountdown(remaining);
+      }
     }, 1000);
   };
 
@@ -115,17 +116,18 @@ export default function App() {
     const AUTO_SECS = 15;
     startSim();
     setCountdown(AUTO_SECS);
+    let remaining = AUTO_SECS;
     countdownRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev === null || prev <= 1) {
-          if (countdownRef.current) clearInterval(countdownRef.current);
-          countdownRef.current = null;
-          stopSim();
-          setReadings({});
-          return null;
-        }
-        return prev - 1;
-      });
+      remaining -= 1;
+      if (remaining <= 0) {
+        if (countdownRef.current) clearInterval(countdownRef.current);
+        countdownRef.current = null;
+        setCountdown(null);
+        stopSim();
+        setReadings({});
+      } else {
+        setCountdown(remaining);
+      }
     }, 1000);
     return () => {
       if (countdownRef.current) clearInterval(countdownRef.current);
