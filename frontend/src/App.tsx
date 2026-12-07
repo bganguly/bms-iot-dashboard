@@ -18,7 +18,7 @@ export default function App() {
   const [readings, setReadings] = useState<Record<string, SensorReading>>({});
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [selectedZone, setSelectedZone] = useState("A1");
-  const [autoStopMins, setAutoStopMins] = useState(5);
+  const [autoStopMins, setAutoStopMins] = useState(0.25);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -50,7 +50,6 @@ export default function App() {
       clearTimeout(wsIdleRef.current);
       wsIdleRef.current = null;
     }
-    setAutoStopMins(0.25);
     await stopSim();
     setReadings({});
     setTimeout(() => setStopping(false), 3000); // fallback if sim_stopped never arrives
@@ -75,7 +74,6 @@ export default function App() {
           clearTimeout(wsIdleRef.current);
           wsIdleRef.current = null;
         }
-        setAutoStopMins(0.25);
         stopSim();
         setReadings({});
       } else {
@@ -105,7 +103,6 @@ export default function App() {
             clearTimeout(wsIdleRef.current);
             wsIdleRef.current = null;
           }
-          setAutoStopMins(0.25);
           stopSimRef.current();
           setReadings({});
         } else {
@@ -123,7 +120,6 @@ export default function App() {
       }
       setRunning(false);
       setReadings({});
-      setAutoStopMins(0.25);
       setTimeout(() => setStopping(false), 600);
     } else if (msg.type === "reading") {
       if (stoppingRef.current) return;
@@ -181,7 +177,6 @@ export default function App() {
           clearTimeout(wsIdleRef.current);
           wsIdleRef.current = null;
         }
-        setAutoStopMins(0.25);
         stopSim();
         setReadings({});
       } else {
