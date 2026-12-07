@@ -21,6 +21,7 @@ export default function App() {
   const [autoStopMins, setAutoStopMins] = useState(5);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppingRef = useRef(false);
@@ -37,17 +38,21 @@ export default function App() {
 
   const handleStop = useCallback(async () => {
     stoppingRef.current = true;
+    setStopping(true);
     clearCountdown();
     if (wsIdleRef.current) {
       clearTimeout(wsIdleRef.current);
       wsIdleRef.current = null;
     }
+    setAutoStopMins(0.25);
     await stopSim();
     setReadings({});
+    setTimeout(() => setStopping(false), 3000); // fallback if sim_stopped never arrives
   }, [stopSim]);
 
   const handleStart = async () => {
     stoppingRef.current = false;
+    setStopping(false);
     await startSim();
     const totalSecs = autoStopMins * 60;
     setCountdown(totalSecs);
@@ -59,10 +64,12 @@ export default function App() {
         countdownRef.current = null;
         setCountdown(null);
         stoppingRef.current = true;
+        setStopping(true);
         if (wsIdleRef.current) {
           clearTimeout(wsIdleRef.current);
           wsIdleRef.current = null;
         }
+        setAutoStopMins(0.25);
         stopSim();
         setReadings({});
       } else {
@@ -74,8 +81,11 @@ export default function App() {
   const onMessage = useCallback((msg: { type: string; data: unknown }) => {
     if (msg.type === "sim_started") {
       stoppingRef.current = false;
+      setStopping(false);
       setRunning(true);
     } else if (msg.type === "sim_stopped") {
+      stoppingRef.current = true;
+      setStopping(true);
       clearCountdown();
       if (wsIdleRef.current) {
         clearTimeout(wsIdleRef.current);
@@ -83,6 +93,8 @@ export default function App() {
       }
       setRunning(false);
       setReadings({});
+      setAutoStopMins(0.25);
+      setTimeout(() => setStopping(false), 600);
     } else if (msg.type === "reading") {
       if (stoppingRef.current) return;
       const r = msg.data as SensorReading;
@@ -134,10 +146,12 @@ export default function App() {
         countdownRef.current = null;
         setCountdown(null);
         stoppingRef.current = true;
+        setStopping(true);
         if (wsIdleRef.current) {
           clearTimeout(wsIdleRef.current);
           wsIdleRef.current = null;
         }
+        setAutoStopMins(0.25);
         stopSim();
         setReadings({});
       } else {
@@ -259,7 +273,7 @@ export default function App() {
                 ● {connected ? "Live" : "Disconnected"}
               </span>
             )}
-            {running && countdown !== null && (
+            {running && !stopping && countdown !== null && (
               <span
                 style={{
                   fontSize: "0.75rem",
@@ -270,7 +284,7 @@ export default function App() {
                 Auto-stop {fmtCountdown(countdown)}
               </span>
             )}
-            {!running && (
+            {!running && !stopping && (
               <select
                 value={autoStopMins}
                 onChange={(e) => setAutoStopMins(Number(e.target.value))}
@@ -289,21 +303,54 @@ export default function App() {
                 <option value={10}>10 min</option>
               </select>
             )}
-            <button
-              onClick={running ? handleStop : handleStart}
-              style={{
-                padding: "6px 18px",
-                borderRadius: "8px",
-                border: "none",
-                cursor: "pointer",
-                fontWeight: 600,
-                background: running ? "#ef4444" : "#3b82f6",
-                color: "#fff",
-                fontSize: "0.85rem",
-              }}
-            >
-              {running ? "Stop" : "Start Simulation"}
-            </button>
+            {stopping ? (
+              <button
+                disabled
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "7px",
+                  padding: "6px 18px",
+                  borderRadius: "8px",
+                  border: "none",
+                  fontWeight: 600,
+                  background: "#374151",
+                  color: "#9ca3af",
+                  fontSize: "0.85rem",
+                  cursor: "not-allowed",
+                }}
+              >
+                <span
+                  style={{
+                    display: "inline-block",
+                    width: "12px",
+                    height: "12px",
+                    borderRadius: "50%",
+                    border: "2px solid rgba(156,163,175,0.3)",
+                    borderTopColor: "#9ca3af",
+                    animation: "spin 0.7s linear infinite",
+                    flexShrink: 0,
+                  }}
+                />
+                Stopping…
+              </button>
+            ) : (
+              <button
+                onClick={running ? handleStop : handleStart}
+                style={{
+                  padding: "6px 18px",
+                  borderRadius: "8px",
+                  border: "none",
+                  cursor: "pointer",
+                  fontWeight: 600,
+                  background: running ? "#ef4444" : "#3b82f6",
+                  color: "#fff",
+                  fontSize: "0.85rem",
+                }}
+              >
+                {running ? "Stop" : "Start Simulation"}
+              </button>
+            )}
           </div>
         </div>
       </nav>
