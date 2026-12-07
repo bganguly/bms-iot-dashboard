@@ -324,7 +324,9 @@ export default function App() {
                   cursor: "pointer",
                 }}
               >
-                <option value={1}>1 min</option>
+                <option value={DEFAULT_AUTO_STOP_MINS}>
+                  {DEFAULT_AUTO_STOP_MINS} min
+                </option>
                 <option value={5}>5 min</option>
                 <option value={10}>10 min</option>
               </select>
