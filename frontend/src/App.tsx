@@ -113,7 +113,7 @@ export default function App() {
         }
       }, 1000);
     } else if (msg.type === "sim_stopped") {
-      if (!runningRef.current) return;
+      if (!runningRef.current && !stoppingRef.current) return;
       stoppingRef.current = true;
       setStopping(true);
       clearCountdown();
