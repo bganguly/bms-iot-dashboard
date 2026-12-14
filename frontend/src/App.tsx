@@ -46,11 +46,7 @@ export default function App() {
     setCountdown(null);
   };
 
-  const log = (msg: string) =>
-    console.log(`[BMS ${new Date().toISOString().slice(11, 23)}] ${msg}`);
-
   const handleStop = useCallback(async () => {
-    log("handleStop: manual stop");
     stoppingRef.current = true;
     sessionEndedRef.current = true;
     setStopping(true);
@@ -69,7 +65,6 @@ export default function App() {
   }, [stopSim]);
 
   const handleStart = async () => {
-    log("handleStart: explicit start");
     stoppingRef.current = false;
     sessionEndedRef.current = false;
     setStopping(false);
@@ -81,13 +76,7 @@ export default function App() {
 
   const onMessage = useCallback((msg: { type: string; data: unknown }) => {
     if (msg.type === "sim_started") {
-      log(
-        `sim_started rx — stopping=${stoppingRef.current} ended=${sessionEndedRef.current}`,
-      );
-      if (stoppingRef.current) {
-        log("sim_started ignored (stopping)");
-        return;
-      }
+      if (stoppingRef.current) return;
       stoppingRef.current = false;
       sessionEndedRef.current = false;
       setStopping(false);
@@ -95,13 +84,7 @@ export default function App() {
       countdownStartedRef.current = false;
       clearCountdown();
     } else if (msg.type === "sim_stopped") {
-      log(
-        `sim_stopped rx — running=${runningRef.current} stopping=${stoppingRef.current}`,
-      );
-      if (!runningRef.current && !stoppingRef.current) {
-        log("sim_stopped ignored (not running/stopping)");
-        return;
-      }
+      if (!runningRef.current && !stoppingRef.current) return;
       stoppingRef.current = true;
       sessionEndedRef.current = true;
       setStopping(true);
@@ -114,24 +97,17 @@ export default function App() {
       setRunning(false);
       setReadings({});
       setTimeout(() => {
-        log("sim_stopped: 600ms done → clearing stopping");
         setStopping(false);
         stoppingRef.current = false;
       }, 600);
     } else if (msg.type === "reading") {
-      if (stoppingRef.current || sessionEndedRef.current) {
-        log(
-          `reading dropped — stopping=${stoppingRef.current} ended=${sessionEndedRef.current}`,
-        );
-        return;
-      }
+      if (stoppingRef.current || sessionEndedRef.current) return;
       const r = msg.data as SensorReading;
       setReadings((prev) => ({ ...prev, [r.zoneId]: r }));
       setRunning(true);
       setSimDataFlowing(true);
       if (wsIdleRef.current) clearTimeout(wsIdleRef.current);
       wsIdleRef.current = setTimeout(() => {
-        log("wsIdle fired → setRunning(false)");
         setRunning(false);
         setSimDataFlowing(false);
         setReadings({});
@@ -139,7 +115,6 @@ export default function App() {
       if (!countdownStartedRef.current) {
         countdownStartedRef.current = true;
         const totalSecs = autoStopMinsRef.current * 60;
-        log(`countdown started: ${totalSecs}s`);
         setCountdown(totalSecs);
         let remaining = totalSecs;
         if (countdownRef.current) clearInterval(countdownRef.current);
@@ -149,7 +124,6 @@ export default function App() {
             if (countdownRef.current) clearInterval(countdownRef.current);
             countdownRef.current = null;
             setCountdown(null);
-            log("countdown expired → stopSim");
             stoppingRef.current = true;
             sessionEndedRef.current = true;
             setStopping(true);
@@ -160,7 +134,6 @@ export default function App() {
             stopSimRef.current();
             setReadings({});
             setTimeout(() => {
-              log("countdown expiry 3s fallback → clearing stopping");
               setStopping(false);
               stoppingRef.current = false;
             }, 3000);
@@ -199,7 +172,6 @@ export default function App() {
 
   useEffect(() => {
     if (!API_URL) return;
-    log("mount: calling startSim");
     sessionEndedRef.current = false;
     startSim();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
