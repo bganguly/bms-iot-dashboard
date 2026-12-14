@@ -55,7 +55,10 @@ export default function App() {
     }
     await stopSim();
     setReadings({});
-    setTimeout(() => setStopping(false), 3000); // fallback if sim_stopped never arrives
+    setTimeout(() => {
+      setStopping(false);
+      stoppingRef.current = false;
+    }, 3000); // fallback if sim_stopped never arrives
   }, [stopSim]);
 
   const handleStart = async () => {
@@ -88,6 +91,7 @@ export default function App() {
 
   const onMessage = useCallback((msg: { type: string; data: unknown }) => {
     if (msg.type === "sim_started") {
+      if (stoppingRef.current) return;
       stoppingRef.current = false;
       setStopping(false);
       setRunning(true);
@@ -125,7 +129,10 @@ export default function App() {
       }
       setRunning(false);
       setReadings({});
-      setTimeout(() => setStopping(false), 600);
+      setTimeout(() => {
+        setStopping(false);
+        stoppingRef.current = false;
+      }, 600);
     } else if (msg.type === "reading") {
       if (stoppingRef.current) return;
       const r = msg.data as SensorReading;
