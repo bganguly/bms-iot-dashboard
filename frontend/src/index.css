@@ -11,3 +11,37 @@ body {
 @media (min-width: 640px) { .portfolio-label { display: inline; } }
 .bottom-grid { display: grid; grid-template-columns: 1fr; gap: 24px; }
 @media (min-width: 640px) { .bottom-grid { grid-template-columns: 1fr 1fr; } }
+
+.ask-btn {
+  padding: 8px 18px;
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 60%, #0ea5e9 100%);
+  box-shadow: 0 0 10px rgba(124, 58, 237, 0.45), 0 2px 8px rgba(0,0,0,0.3);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+.ask-btn:hover:not(:disabled) {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 0 20px rgba(124, 58, 237, 0.7), 0 4px 16px rgba(0,0,0,0.3);
+}
+.ask-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+  box-shadow: 0 0 8px rgba(124, 58, 237, 0.4);
+}
+.ask-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ask-btn.loading {
+  background: linear-gradient(135deg, #7c3aed, #4f46e5, #0ea5e9, #7c3aed);
+  background-size: 300% 100%;
+  animation: ask-shimmer 1.2s linear infinite;
+}
+@keyframes ask-shimmer {
+  0%   { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
