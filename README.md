@@ -140,6 +140,17 @@ See **[mcp-server/SETUP.md](mcp-server/SETUP.md)** for prerequisites, Claude Des
 
 Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Python 3.12+.
 
+**deploy.sh runs these steps sequentially** — backend only, triggered manually; never on git push:
+
+| Step | What runs | Where to watch progress |
+|---|---|---|
+| 1 | npm install + esbuild backend compile | Terminal |
+| 2 | `cdk bootstrap` (no-op if done before) | Terminal |
+| 3 | `cdk deploy` → CloudFormation provisions all AWS infra (~10 min) | Terminal + [AWS CloudFormation console](https://console.aws.amazon.com/cloudformation) → BmsStack → Events tab |
+| 4 | Extract stack outputs, create InfluxDB token, patch Lambda env vars | Terminal |
+| 5 | `vite build` + `wrangler deploy` → frontend live on Cloudflare Workers | Terminal |
+| 6 | Post-deploy health checks (stack status, HTTP endpoints, Lambda state) | Terminal |
+
 > **Cost warning** — `db.influx.medium` bills ~$0.371/hr (~$268/mo) with no stop/start API and no scale-to-zero. Run `./scripts/infra-down.sh` when the demo is not in active use. Do not delete resources individually via the AWS console — that causes CloudFormation drift and breaks the next `cdk deploy`.
 
 ---
