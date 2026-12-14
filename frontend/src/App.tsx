@@ -35,6 +35,7 @@ export default function App() {
   const { start: startSim, stop: stopSim } = useSimulator(API_URL, setRunning);
   const stopSimRef = useRef(stopSim);
   stopSimRef.current = stopSim; // keep current across renders
+  const countdownStartedRef = useRef(false);
 
   const clearCountdown = () => {
     if (countdownRef.current) {
@@ -48,6 +49,7 @@ export default function App() {
     stoppingRef.current = true;
     setStopping(true);
     setSimDataFlowing(false);
+    countdownStartedRef.current = false;
     clearCountdown();
     if (wsIdleRef.current) {
       clearTimeout(wsIdleRef.current);
@@ -65,28 +67,9 @@ export default function App() {
     stoppingRef.current = false;
     setStopping(false);
     setSimDataFlowing(false);
+    countdownStartedRef.current = false;
+    clearCountdown();
     await startSim();
-    const totalSecs = autoStopMins * 60;
-    setCountdown(totalSecs);
-    let remaining = totalSecs;
-    countdownRef.current = setInterval(() => {
-      remaining -= 1;
-      if (remaining <= 0) {
-        if (countdownRef.current) clearInterval(countdownRef.current);
-        countdownRef.current = null;
-        setCountdown(null);
-        stoppingRef.current = true;
-        setStopping(true);
-        if (wsIdleRef.current) {
-          clearTimeout(wsIdleRef.current);
-          wsIdleRef.current = null;
-        }
-        stopSim();
-        setReadings({});
-      } else {
-        setCountdown(remaining);
-      }
-    }, 1000);
   };
 
   const onMessage = useCallback((msg: { type: string; data: unknown }) => {
@@ -95,33 +78,14 @@ export default function App() {
       stoppingRef.current = false;
       setStopping(false);
       setRunning(true);
-      if (countdownRef.current) clearInterval(countdownRef.current);
-      const totalSecs = autoStopMinsRef.current * 60;
-      setCountdown(totalSecs);
-      let remaining = totalSecs;
-      countdownRef.current = setInterval(() => {
-        remaining -= 1;
-        if (remaining <= 0) {
-          if (countdownRef.current) clearInterval(countdownRef.current);
-          countdownRef.current = null;
-          setCountdown(null);
-          stoppingRef.current = true;
-          setStopping(true);
-          if (wsIdleRef.current) {
-            clearTimeout(wsIdleRef.current);
-            wsIdleRef.current = null;
-          }
-          stopSimRef.current();
-          setReadings({});
-        } else {
-          setCountdown(remaining);
-        }
-      }, 1000);
+      countdownStartedRef.current = false;
+      clearCountdown();
     } else if (msg.type === "sim_stopped") {
       if (!runningRef.current && !stoppingRef.current) return;
       stoppingRef.current = true;
       setStopping(true);
       setSimDataFlowing(false);
+      countdownStartedRef.current = false;
       clearCountdown();
       if (wsIdleRef.current) {
         clearTimeout(wsIdleRef.current);
@@ -145,6 +109,32 @@ export default function App() {
         setSimDataFlowing(false);
         setReadings({});
       }, WS_IDLE_MS);
+      if (!countdownStartedRef.current) {
+        countdownStartedRef.current = true;
+        const totalSecs = autoStopMinsRef.current * 60;
+        setCountdown(totalSecs);
+        let remaining = totalSecs;
+        if (countdownRef.current) clearInterval(countdownRef.current);
+        countdownRef.current = setInterval(() => {
+          remaining -= 1;
+          if (remaining <= 0) {
+            if (countdownRef.current) clearInterval(countdownRef.current);
+            countdownRef.current = null;
+            setCountdown(null);
+            stoppingRef.current = true;
+            setStopping(true);
+            countdownStartedRef.current = false;
+            if (wsIdleRef.current) {
+              clearTimeout(wsIdleRef.current);
+              wsIdleRef.current = null;
+            }
+            stopSimRef.current();
+            setReadings({});
+          } else {
+            setCountdown(remaining);
+          }
+        }, 1000);
+      }
     } else if (msg.type === "alert") {
       setAlerts((prev) => [msg.data as Alert, ...prev].slice(0, 50));
     }
@@ -175,31 +165,7 @@ export default function App() {
 
   useEffect(() => {
     if (!API_URL) return;
-    const AUTO_SECS = DEFAULT_AUTO_STOP_MINS * 60;
     startSim();
-    setCountdown(AUTO_SECS);
-    let remaining = AUTO_SECS;
-    countdownRef.current = setInterval(() => {
-      remaining -= 1;
-      if (remaining <= 0) {
-        if (countdownRef.current) clearInterval(countdownRef.current);
-        countdownRef.current = null;
-        setCountdown(null);
-        stoppingRef.current = true;
-        setStopping(true);
-        if (wsIdleRef.current) {
-          clearTimeout(wsIdleRef.current);
-          wsIdleRef.current = null;
-        }
-        stopSim();
-        setReadings({});
-      } else {
-        setCountdown(remaining);
-      }
-    }, 1000);
-    return () => {
-      if (countdownRef.current) clearInterval(countdownRef.current);
-    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fmtCountdown = (secs: number) =>
