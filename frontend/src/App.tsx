@@ -23,6 +23,7 @@ export default function App() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [simDataFlowing, setSimDataFlowing] = useState(false);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppingRef = useRef(false);
@@ -46,6 +47,7 @@ export default function App() {
   const handleStop = useCallback(async () => {
     stoppingRef.current = true;
     setStopping(true);
+    setSimDataFlowing(false);
     clearCountdown();
     if (wsIdleRef.current) {
       clearTimeout(wsIdleRef.current);
@@ -59,6 +61,7 @@ export default function App() {
   const handleStart = async () => {
     stoppingRef.current = false;
     setStopping(false);
+    setSimDataFlowing(false);
     await startSim();
     const totalSecs = autoStopMins * 60;
     setCountdown(totalSecs);
@@ -114,6 +117,7 @@ export default function App() {
       if (!runningRef.current && !stoppingRef.current) return;
       stoppingRef.current = true;
       setStopping(true);
+      setSimDataFlowing(false);
       clearCountdown();
       if (wsIdleRef.current) {
         clearTimeout(wsIdleRef.current);
@@ -127,9 +131,11 @@ export default function App() {
       const r = msg.data as SensorReading;
       setReadings((prev) => ({ ...prev, [r.zoneId]: r }));
       setRunning(true);
+      setSimDataFlowing(true);
       if (wsIdleRef.current) clearTimeout(wsIdleRef.current);
       wsIdleRef.current = setTimeout(() => {
         setRunning(false);
+        setSimDataFlowing(false);
         setReadings({});
       }, WS_IDLE_MS);
     } else if (msg.type === "alert") {
@@ -313,7 +319,7 @@ export default function App() {
           </span>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          {running && !stopping && countdown !== null && (
+          {running && !stopping && countdown !== null && simDataFlowing && (
             <span
               style={{
                 fontSize: "0.78rem",
@@ -403,7 +409,7 @@ export default function App() {
           margin: "0 auto",
         }}
       >
-        {backendOffline && (
+        {backendOffline && !running && !stopping && (
           <div
             style={{
               marginBottom: "20px",
