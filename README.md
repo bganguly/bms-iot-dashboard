@@ -153,6 +153,8 @@ Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Pyth
 
 > **Cost warning** — `db.influx.medium` bills ~$0.371/hr (~$268/mo) with no stop/start API and no scale-to-zero. Run `./scripts/infra-down.sh` when the demo is not in active use. Do not delete resources individually via the AWS console — that causes CloudFormation drift and breaks the next `cdk deploy`.
 
+> **TODO** — Replace the AWS-managed Timestream InfluxDB instance with [InfluxDB Cloud](https://cloud2.influxdata.com) free tier. Remove the `CfnResource` block and Secrets Manager secret from the CDK stack; store the Cloud URL + token in Secrets Manager manually; update Lambda env vars to point at the Cloud endpoint. Eliminates the ~$0.371/hr charge with no code change to query logic.
+
 ---
 
 ## Post-Deployment Testing / Optimisations
