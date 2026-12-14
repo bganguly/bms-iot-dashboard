@@ -214,59 +214,58 @@ export default function App() {
             height: "3.5rem",
             display: "flex",
             alignItems: "center",
-            position: "relative",
           }}
         >
-          <a
-            href="https://bganguly.github.io/?open=bms_iot_dashboard"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              fontSize: "0.875rem",
-              color: "#a1a1aa",
-              textDecoration: "none",
-              transition: "color 0.15s",
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "#a1a1aa")}
-          >
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
+          <div style={{ flex: 1 }}>
+            <a
+              href="https://bganguly.github.io/?open=bms_iot_dashboard"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                fontSize: "0.875rem",
+                color: "#a1a1aa",
+                textDecoration: "none",
+                transition: "color 0.15s",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
+              onMouseLeave={(e) => (e.currentTarget.style.color = "#a1a1aa")}
             >
-              <path d="M19 12H5M5 12l7-7M5 12l7 7" />
-            </svg>
-            <span className="portfolio-label">Portfolio</span>
-          </a>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M19 12H5M5 12l7-7M5 12l7 7" />
+              </svg>
+              <span className="portfolio-label">Portfolio</span>
+            </a>
+          </div>
           <span
             style={{
-              position: "absolute",
-              left: "50%",
-              transform: "translateX(-50%)",
               fontWeight: 600,
               fontSize: "0.9375rem",
               color: "#e2e4ef",
               whiteSpace: "nowrap",
-              pointerEvents: "none",
             }}
           >
             BMS IoT Dashboard
           </span>
           <div
             style={{
+              flex: 1,
               display: "flex",
-              gap: "12px",
+              gap: "8px",
               alignItems: "center",
-              marginLeft: "auto",
+              justifyContent: "flex-end",
             }}
           >
             {!running && !stopping && (
               <select
+                className="nav-select"
                 value={autoStopMins}
                 onChange={(e) => setAutoStopMins(Number(e.target.value))}
                 style={{
@@ -422,13 +421,12 @@ export default function App() {
               lineHeight: "1.5",
             }}
           >
-            <strong style={{ color: "#a78bfa" }}>Backend offline.</strong> The
-            AWS stack is not reachable. To restore, run:
+            <strong style={{ color: "#a78bfa" }}>Backend offline</strong> — run{" "}
             <code
               style={{
                 display: "inline-block",
-                margin: "0 6px",
-                padding: "1px 8px",
+                margin: "0 4px",
+                padding: "1px 6px",
                 borderRadius: "4px",
                 background: "#2d1f5e",
                 color: "#e9d5ff",
@@ -436,22 +434,8 @@ export default function App() {
               }}
             >
               ./scripts/deploy.sh
-            </code>
-            (~15 min). To shut down permanently, run{" "}
-            <code
-              style={{
-                display: "inline-block",
-                margin: "0 6px",
-                padding: "1px 8px",
-                borderRadius: "4px",
-                background: "#2d1f5e",
-                color: "#e9d5ff",
-                fontFamily: "monospace",
-              }}
-            >
-              ./scripts/infra-down.sh
-            </code>
-            .
+            </code>{" "}
+            to restore (~15 min).
           </div>
         )}
 

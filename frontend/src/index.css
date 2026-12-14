@@ -9,3 +9,5 @@ body {
 }
 .portfolio-label { display: none; }
 @media (min-width: 640px) { .portfolio-label { display: inline; } }
+.nav-select { display: none; }
+@media (min-width: 640px) { .nav-select { display: block; } }
