@@ -49,7 +49,6 @@ export default function App() {
     stoppingRef.current = true;
     setStopping(true);
     setSimDataFlowing(false);
-    countdownStartedRef.current = false;
     clearCountdown();
     if (wsIdleRef.current) {
       clearTimeout(wsIdleRef.current);
@@ -85,7 +84,6 @@ export default function App() {
       stoppingRef.current = true;
       setStopping(true);
       setSimDataFlowing(false);
-      countdownStartedRef.current = false;
       clearCountdown();
       if (wsIdleRef.current) {
         clearTimeout(wsIdleRef.current);
@@ -123,7 +121,6 @@ export default function App() {
             setCountdown(null);
             stoppingRef.current = true;
             setStopping(true);
-            countdownStartedRef.current = false;
             if (wsIdleRef.current) {
               clearTimeout(wsIdleRef.current);
               wsIdleRef.current = null;
