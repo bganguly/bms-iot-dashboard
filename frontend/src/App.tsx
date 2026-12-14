@@ -263,28 +263,6 @@ export default function App() {
               justifyContent: "flex-end",
             }}
           >
-            {!running && !stopping && (
-              <select
-                className="nav-select"
-                value={autoStopMins}
-                onChange={(e) => setAutoStopMins(Number(e.target.value))}
-                style={{
-                  background: "#1e293b",
-                  border: "1px solid #334155",
-                  borderRadius: "6px",
-                  color: "#94a3b8",
-                  fontSize: "0.8rem",
-                  padding: "4px 8px",
-                  cursor: "pointer",
-                }}
-              >
-                <option value={DEFAULT_AUTO_STOP_MINS}>
-                  {DEFAULT_AUTO_STOP_MINS} min
-                </option>
-                <option value={5}>5 min</option>
-                <option value={10}>10 min</option>
-              </select>
-            )}
             {stopping ? (
               <button
                 disabled
@@ -397,6 +375,27 @@ export default function App() {
           >
             Auto-stop {fmtCountdown(countdown)}
           </span>
+        )}
+        {!running && !stopping && (
+          <select
+            value={autoStopMins}
+            onChange={(e) => setAutoStopMins(Number(e.target.value))}
+            style={{
+              background: "#1e293b",
+              border: "1px solid #334155",
+              borderRadius: "5px",
+              color: "#94a3b8",
+              fontSize: "0.72rem",
+              padding: "2px 6px",
+              cursor: "pointer",
+            }}
+          >
+            <option value={DEFAULT_AUTO_STOP_MINS}>
+              {DEFAULT_AUTO_STOP_MINS} min
+            </option>
+            <option value={5}>5 min</option>
+            <option value={10}>10 min</option>
+          </select>
         )}
       </div>
 
