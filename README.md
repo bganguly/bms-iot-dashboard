@@ -161,11 +161,11 @@ Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Pyth
 
 | Date | Commit | Summary |
 |---|---|---|
+| 2026-12-14 | `d8a41bd` `a533128` | InfluxDB chart improved to report separate datasets per session — lowered gap threshold to 20s and fixed row sort order before gap detection |
 | 2026-12-14 | `0925397` | Button kept switching between "Stop" and "Stopping…" after feed stopped — fixed by resetting `stoppingRef` on completion |
 | 2026-12-14 | `37b9132` | Ask button redesign — gradient, glow, hover lift, shimmer loading state |
 | 2026-12-14 | `728127e` `161b3fc` | Auto-stop countdown and offline banner showed stale/incorrect state before first WebSocket reading — gated both on first data received |
 | 2026-12-14 | `a9289f1` | Add 🏢 emoji favicon |
 | 2026-12-13 | `f69a45c` | Consolidate all controls into single sub-nav strip below nav bar |
-| 2026-12-14 | `d8a41bd` `a533128` | InfluxDB chart improved to report separate datasets per session — lowered gap threshold to 20s and fixed row sort order before gap detection |
 | 2026-12-13 | `8317dd2` | True 3-col flex centering in nav; shorten offline banner text |
 | 2026-12-13 | `5a481dd` | Sticky status strip; compact zone cards; hide Portfolio label on small screens |
