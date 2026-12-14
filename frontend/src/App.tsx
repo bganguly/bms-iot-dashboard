@@ -133,6 +133,10 @@ export default function App() {
             }
             stopSimRef.current();
             setReadings({});
+            setTimeout(() => {
+              setStopping(false);
+              stoppingRef.current = false;
+            }, 3000);
           } else {
             setCountdown(remaining);
           }
