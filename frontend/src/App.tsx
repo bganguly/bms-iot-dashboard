@@ -214,155 +214,49 @@ export default function App() {
             height: "3.5rem",
             display: "flex",
             alignItems: "center",
+            position: "relative",
           }}
         >
-          <div style={{ flex: 1 }}>
-            <a
-              href="https://bganguly.github.io/?open=bms_iot_dashboard"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                fontSize: "0.875rem",
-                color: "#a1a1aa",
-                textDecoration: "none",
-                transition: "color 0.15s",
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
-              onMouseLeave={(e) => (e.currentTarget.style.color = "#a1a1aa")}
+          <a
+            href="https://bganguly.github.io/?open=bms_iot_dashboard"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              fontSize: "0.875rem",
+              color: "#a1a1aa",
+              textDecoration: "none",
+              transition: "color 0.15s",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = "#fff")}
+            onMouseLeave={(e) => (e.currentTarget.style.color = "#a1a1aa")}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M19 12H5M5 12l7-7M5 12l7 7" />
-              </svg>
-              <span className="portfolio-label">Portfolio</span>
-            </a>
-          </div>
+              <path d="M19 12H5M5 12l7-7M5 12l7 7" />
+            </svg>
+            <span className="portfolio-label">Portfolio</span>
+          </a>
           <span
             style={{
+              position: "absolute",
+              left: "50%",
+              transform: "translateX(-50%)",
               fontWeight: 600,
               fontSize: "0.9375rem",
               color: "#e2e4ef",
               whiteSpace: "nowrap",
+              pointerEvents: "none",
             }}
           >
-            <span className="nav-title-short">BMS IoT</span>
-            <span className="nav-title-long">BMS IoT Dashboard</span>
+            BMS IoT Dashboard
           </span>
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              gap: "8px",
-              alignItems: "center",
-              justifyContent: "flex-end",
-            }}
-          >
-            {wsConnecting ? (
-              <span
-                className="nav-status"
-                style={{ fontSize: "0.8rem", color: "#94a3b8" }}
-              >
-                ◌ Connecting
-              </span>
-            ) : (
-              <span
-                className="nav-status"
-                style={{
-                  fontSize: "0.8rem",
-                  color: connected ? "#22c55e" : "#ef4444",
-                }}
-              >
-                ● {connected ? "Live" : "Off"}
-              </span>
-            )}
-            {running && !stopping && countdown !== null && (
-              <span
-                className="nav-countdown"
-                style={{
-                  fontSize: "0.8rem",
-                  color: "#fbbf24",
-                  fontVariantNumeric: "tabular-nums",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {fmtCountdown(countdown)}
-              </span>
-            )}
-            <select
-              value={autoStopMins}
-              onChange={(e) => setAutoStopMins(Number(e.target.value))}
-              style={{
-                background: "#1e293b",
-                border: "1px solid #334155",
-                borderRadius: "6px",
-                color: "#94a3b8",
-                fontSize: "0.8rem",
-                padding: "4px 6px",
-                cursor: "pointer",
-              }}
-            >
-              <option value={DEFAULT_AUTO_STOP_MINS}>
-                {DEFAULT_AUTO_STOP_MINS} min
-              </option>
-              <option value={5}>5 min</option>
-              <option value={10}>10 min</option>
-            </select>
-            {stopping ? (
-              <button
-                disabled
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "7px",
-                  padding: "6px 18px",
-                  borderRadius: "8px",
-                  border: "none",
-                  fontWeight: 600,
-                  background: "#374151",
-                  color: "#9ca3af",
-                  fontSize: "0.85rem",
-                  cursor: "not-allowed",
-                }}
-              >
-                <span
-                  style={{
-                    display: "inline-block",
-                    width: "12px",
-                    height: "12px",
-                    borderRadius: "50%",
-                    border: "2px solid rgba(156,163,175,0.3)",
-                    borderTopColor: "#9ca3af",
-                    animation: "spin 0.7s linear infinite",
-                    flexShrink: 0,
-                  }}
-                />
-                Stopping…
-              </button>
-            ) : (
-              <button
-                onClick={running ? handleStop : handleStart}
-                style={{
-                  padding: "6px 18px",
-                  borderRadius: "8px",
-                  border: "none",
-                  cursor: "pointer",
-                  fontWeight: 600,
-                  background: running ? "#ef4444" : "#3b82f6",
-                  color: "#fff",
-                  fontSize: "0.85rem",
-                }}
-              >
-                {running ? "Stop" : "Start"}
-              </button>
-            )}
-          </div>
         </div>
       </nav>
 
@@ -375,31 +269,30 @@ export default function App() {
           zIndex: 30,
           display: "flex",
           alignItems: "center",
-          gap: "12px",
+          justifyContent: "space-between",
           padding: "0 1.25rem",
-          height: "2rem",
+          height: "2.75rem",
           background: "rgba(15,15,19,0.85)",
           backdropFilter: "blur(10px)",
           WebkitBackdropFilter: "blur(10px)",
-          borderBottom: "1px solid rgba(255,255,255,0.04)",
+          borderBottom: "1px solid rgba(255,255,255,0.06)",
         }}
       >
         {wsConnecting ? (
           <span
-            className="strip-status"
             style={{
               display: "inline-flex",
               alignItems: "center",
               gap: "6px",
-              fontSize: "0.72rem",
+              fontSize: "0.78rem",
               color: "#94a3b8",
             }}
           >
             <span
               style={{
                 display: "inline-block",
-                width: "10px",
-                height: "10px",
+                width: "8px",
+                height: "8px",
                 borderRadius: "50%",
                 border: "2px solid rgba(148,163,184,0.3)",
                 borderTopColor: "#94a3b8",
@@ -411,27 +304,95 @@ export default function App() {
           </span>
         ) : (
           <span
-            className="strip-status"
             style={{
-              fontSize: "0.72rem",
+              fontSize: "0.78rem",
               color: connected ? "#22c55e" : "#ef4444",
             }}
           >
             ● {connected ? "Live" : "Disconnected"}
           </span>
         )}
-        {running && !stopping && countdown !== null && (
-          <span
-            className="strip-countdown"
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          {running && !stopping && countdown !== null && (
+            <span
+              style={{
+                fontSize: "0.78rem",
+                color: "#fbbf24",
+                fontVariantNumeric: "tabular-nums",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {fmtCountdown(countdown)}
+            </span>
+          )}
+          <select
+            value={autoStopMins}
+            onChange={(e) => setAutoStopMins(Number(e.target.value))}
             style={{
-              fontSize: "0.72rem",
-              color: "#fbbf24",
-              fontVariantNumeric: "tabular-nums",
+              background: "#1e293b",
+              border: "1px solid #334155",
+              borderRadius: "6px",
+              color: "#94a3b8",
+              fontSize: "0.78rem",
+              padding: "3px 6px",
+              cursor: "pointer",
             }}
           >
-            {fmtCountdown(countdown)}
-          </span>
-        )}
+            <option value={DEFAULT_AUTO_STOP_MINS}>
+              {DEFAULT_AUTO_STOP_MINS} min
+            </option>
+            <option value={5}>5 min</option>
+            <option value={10}>10 min</option>
+          </select>
+          {stopping ? (
+            <button
+              disabled
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                padding: "5px 14px",
+                borderRadius: "7px",
+                border: "none",
+                fontWeight: 600,
+                background: "#374151",
+                color: "#9ca3af",
+                fontSize: "0.82rem",
+                cursor: "not-allowed",
+              }}
+            >
+              <span
+                style={{
+                  display: "inline-block",
+                  width: "10px",
+                  height: "10px",
+                  borderRadius: "50%",
+                  border: "2px solid rgba(156,163,175,0.3)",
+                  borderTopColor: "#9ca3af",
+                  animation: "spin 0.7s linear infinite",
+                  flexShrink: 0,
+                }}
+              />
+              Stopping…
+            </button>
+          ) : (
+            <button
+              onClick={running ? handleStop : handleStart}
+              style={{
+                padding: "5px 14px",
+                borderRadius: "7px",
+                border: "none",
+                cursor: "pointer",
+                fontWeight: 600,
+                background: running ? "#ef4444" : "#3b82f6",
+                color: "#fff",
+                fontSize: "0.82rem",
+              }}
+            >
+              {running ? "Stop" : "Start"}
+            </button>
+          )}
+        </div>
       </div>
 
       <div

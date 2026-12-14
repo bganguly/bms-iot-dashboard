@@ -9,16 +9,5 @@ body {
 }
 .portfolio-label { display: none; }
 @media (min-width: 640px) { .portfolio-label { display: inline; } }
-.nav-title-short { display: inline; }
-.nav-title-long { display: none; }
-@media (min-width: 480px) { .nav-title-short { display: none; } .nav-title-long { display: inline; } }
-.nav-countdown { display: none; }
-@media (min-width: 480px) { .nav-countdown { display: inline; } }
-.strip-countdown { display: inline; }
-@media (min-width: 480px) { .strip-countdown { display: none; } }
-.nav-status { display: none; }
-@media (min-width: 480px) { .nav-status { display: inline; } }
-.strip-status { display: inline; }
-@media (min-width: 480px) { .strip-status { display: none !important; } }
 .bottom-grid { display: grid; grid-template-columns: 1fr; gap: 24px; }
 @media (min-width: 640px) { .bottom-grid { grid-template-columns: 1fr 1fr; } }
