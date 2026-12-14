@@ -7,3 +7,5 @@ body {
   color: #e2e8f0;
   min-height: 100vh;
 }
+.portfolio-label { display: none; }
+@media (min-width: 640px) { .portfolio-label { display: inline; } }

@@ -241,7 +241,7 @@ export default function App() {
             >
               <path d="M19 12H5M5 12l7-7M5 12l7 7" />
             </svg>
-            Portfolio
+            <span className="portfolio-label">Portfolio</span>
           </a>
           <span
             style={{
@@ -265,51 +265,6 @@ export default function App() {
               marginLeft: "auto",
             }}
           >
-            {wsConnecting ? (
-              <span
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  fontSize: "0.75rem",
-                  color: "#94a3b8",
-                }}
-              >
-                <span
-                  style={{
-                    display: "inline-block",
-                    width: "12px",
-                    height: "12px",
-                    borderRadius: "50%",
-                    border: "2px solid rgba(148,163,184,0.3)",
-                    borderTopColor: "#94a3b8",
-                    animation: "spin 0.7s linear infinite",
-                    flexShrink: 0,
-                  }}
-                />
-                Getting WebSocket…
-              </span>
-            ) : (
-              <span
-                style={{
-                  fontSize: "0.75rem",
-                  color: connected ? "#22c55e" : "#ef4444",
-                }}
-              >
-                ● {connected ? "Live" : "Disconnected"}
-              </span>
-            )}
-            {running && !stopping && countdown !== null && (
-              <span
-                style={{
-                  fontSize: "0.75rem",
-                  color: "#fbbf24",
-                  fontVariantNumeric: "tabular-nums",
-                }}
-              >
-                Auto-stop {fmtCountdown(countdown)}
-              </span>
-            )}
             {!running && !stopping && (
               <select
                 value={autoStopMins}
@@ -376,7 +331,7 @@ export default function App() {
                   fontSize: "0.85rem",
                 }}
               >
-                {running ? "Stop" : "Start Simulation"}
+                {running ? "Stop" : "Start"}
               </button>
             )}
           </div>
@@ -385,8 +340,71 @@ export default function App() {
 
       <div
         style={{
+          position: "sticky",
+          top: "3.5rem",
+          zIndex: 30,
+          display: "flex",
+          alignItems: "center",
+          gap: "12px",
+          padding: "0 1.25rem",
+          height: "2rem",
+          background: "rgba(15,15,19,0.85)",
+          backdropFilter: "blur(10px)",
+          WebkitBackdropFilter: "blur(10px)",
+          borderBottom: "1px solid rgba(255,255,255,0.04)",
+        }}
+      >
+        {wsConnecting ? (
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              fontSize: "0.72rem",
+              color: "#94a3b8",
+            }}
+          >
+            <span
+              style={{
+                display: "inline-block",
+                width: "10px",
+                height: "10px",
+                borderRadius: "50%",
+                border: "2px solid rgba(148,163,184,0.3)",
+                borderTopColor: "#94a3b8",
+                animation: "spin 0.7s linear infinite",
+                flexShrink: 0,
+              }}
+            />
+            Connecting…
+          </span>
+        ) : (
+          <span
+            style={{
+              fontSize: "0.72rem",
+              color: connected ? "#22c55e" : "#ef4444",
+            }}
+          >
+            ● {connected ? "Live" : "Disconnected"}
+          </span>
+        )}
+        {running && !stopping && countdown !== null && (
+          <span
+            style={{
+              fontSize: "0.72rem",
+              color: "#fbbf24",
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            Auto-stop {fmtCountdown(countdown)}
+          </span>
+        )}
+      </div>
+
+      <div
+        style={{
           padding: "24px",
-          paddingTop: "80px",
+          paddingTop: "16px",
           maxWidth: "1200px",
           margin: "0 auto",
         }}
