@@ -148,7 +148,7 @@ Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Pyth
 
 | Date | Commit | Summary |
 |---|---|---|
-| 2026-12-14 | `0925397` | Fix stoppingRef not resetting after stop — caused persistent button flicker |
+| 2026-12-14 | `0925397` | Button kept switching between "Stop" and "Stopping…" after feed stopped — fixed by resetting `stoppingRef` on completion |
 | 2026-12-14 | `37b9132` | Ask button redesign — gradient, glow, hover lift, shimmer loading state |
 | 2026-12-14 | `728127e` | Auto-stop label shows frozen initial duration until first WebSocket reading arrives |
 | 2026-12-14 | `161b3fc` | Gate countdown display on first data received; suppress offline banner while running |
