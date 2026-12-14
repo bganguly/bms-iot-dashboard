@@ -164,9 +164,5 @@ Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Pyth
 | 2026-12-14 | `728127e` `161b3fc` | Auto-stop countdown and offline banner showed stale/incorrect state before first WebSocket reading — gated both on first data received |
 | 2026-12-14 | `a9289f1` | Add 🏢 emoji favicon |
 | 2026-12-13 | `f69a45c` | Consolidate all controls into single sub-nav strip below nav bar |
-| 2026-12-13 | `e95e68c` | Live status moves into nav right on desktop; strip shows mobile-only |
-| 2026-12-13 | `19e3abd` | Show countdown + dropdown + button together in nav on desktop (≥480px) |
-| 2026-12-13 | `d50c50e` | Fix zone card cutoff and AI card alignment; short title on mobile |
-| 2026-12-13 | `a7ca60d` | Move duration select to sub-nav strip; fixes button cutoff on mobile |
 | 2026-12-13 | `8317dd2` | True 3-col flex centering in nav; shorten offline banner text |
 | 2026-12-13 | `5a481dd` | Sticky status strip; compact zone cards; hide Portfolio label on small screens |
