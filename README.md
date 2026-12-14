@@ -140,7 +140,7 @@ See **[mcp-server/SETUP.md](mcp-server/SETUP.md)** for prerequisites, Claude Des
 
 Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Python 3.12+.
 
-**deploy.sh runs these steps sequentially** — backend only, triggered manually; never on git push:
+`deploy.sh` is the single entry point for all infrastructure. It runs sequentially, end-to-end: compiles the backend, provisions all AWS resources via CDK/CloudFormation, wires up the InfluxDB token, then builds and deploys the frontend to Cloudflare Workers. It is triggered manually — never on git push. Total runtime ~10–12 min, dominated by the CloudFormation stack (~8 min).
 
 | Step | What runs | Where to watch progress |
 |---|---|---|
