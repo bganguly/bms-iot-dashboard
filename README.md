@@ -32,7 +32,7 @@ Real-time **Building Management System** dashboard on AWS. Runs simulated BMS se
 
 ### IoT data flow — step by step
 
-1. **UI → API Gateway HTTP** — clicking **Start** POSTs to an HTTP API endpoint that invokes a Lambda, which starts a Step Functions state machine. A page refresh re-establishes the WebSocket connection independently — it does not restart the sensor feed.
+1. **UI → API Gateway HTTP** — clicking **Start** (or a page refresh) POSTs to an HTTP API endpoint that invokes a Lambda, which starts a Step Functions state machine.
 2. **Step Functions → Simulator Lambda** — the state machine loops every 3 seconds, invoking the simulator Lambda, which publishes an MQTT message to AWS IoT Core via the IoT Device SDK.
 3. **IoT Core Rule → Ingest Lambda** — an IoT rule matches the topic and triggers an ingest Lambda that writes the reading to both DynamoDB (latest state) and Timestream (time-series history).
 4. **DynamoDB Streams → SNS → SQS** — the DynamoDB stream fires an event; a stream Lambda fans it out through SNS → SQS for async downstream consumers.
