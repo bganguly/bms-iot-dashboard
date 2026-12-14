@@ -10,7 +10,7 @@ import { SensorReading, Alert } from "./types";
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 const WS_URL = import.meta.env.VITE_WS_URL ?? "";
 
-const ZONES = ["A1", "A2", "B1", "B2"];
+const ZONES = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2"];
 
 const WS_IDLE_MS = 6_000;
 const DEFAULT_AUTO_STOP_MINS = 1;
