@@ -150,8 +150,7 @@ Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Pyth
 |---|---|---|
 | 2026-12-14 | `0925397` | Button kept switching between "Stop" and "Stopping…" after feed stopped — fixed by resetting `stoppingRef` on completion |
 | 2026-12-14 | `37b9132` | Ask button redesign — gradient, glow, hover lift, shimmer loading state |
-| 2026-12-14 | `728127e` | Auto-stop label shows frozen initial duration until first WebSocket reading arrives |
-| 2026-12-14 | `161b3fc` | Gate countdown display on first data received; suppress offline banner while running |
+| 2026-12-14 | `728127e` `161b3fc` | Auto-stop countdown and offline banner showed stale/incorrect state before first WebSocket reading — gated both on first data received |
 | 2026-12-14 | `a9289f1` | Add 🏢 emoji favicon |
 | 2026-12-13 | `f69a45c` | Consolidate all controls into single sub-nav strip below nav bar |
 | 2026-12-13 | `e95e68c` | Live status moves into nav right on desktop; strip shows mobile-only |
