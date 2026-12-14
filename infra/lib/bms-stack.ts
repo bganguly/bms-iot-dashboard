@@ -14,6 +14,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as timestream from 'aws-cdk-lib/aws-timestream';
 import { Construct } from 'constructs';
 import * as path from 'path';
 
@@ -104,25 +105,23 @@ export class BmsStack extends cdk.Stack {
     });
     influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
 
-    const influxDb = new cdk.CfnResource(this, 'InfluxDb', {
-      type: 'AWS::Timestream::InfluxDBInstance',
-      properties: {
-        Name: 'bms-influxdb',
-        DbInstanceType: 'db.influx.medium',
-        DbStorageType: 'InfluxIOIncludedT1',
-        AllocatedStorage: 20,
-        Organization: 'bms',
-        Bucket: 'sensor-readings',
-        Username: 'admin',
-        Password: influxSecret.secretValue.unsafeUnwrap(),
-        PubliclyAccessible: true,
-        VpcSubnetIds: [
-          vpc.selectSubnets({
-            availabilityZones: ['us-east-1b', 'us-east-1c', 'us-east-1d'],
-          }).subnets[0].subnetId,
-        ],
-        VpcSecurityGroupIds: [influxSg.securityGroupId],
-      },
+    const influxDb = new timestream.CfnInfluxDBCluster(this, 'InfluxDb', {
+      name: 'bms-influxdb',
+      dbInstanceType: 'db.influx.medium',
+      dbStorageType: 'InfluxIOIncludedT3',
+      allocatedStorage: 20,
+      organization: 'bms',
+      bucket: 'sensor-readings',
+      username: 'admin',
+      password: influxSecret.secretValue.unsafeUnwrap(),
+      publiclyAccessible: true,
+      deploymentType: 'SINGLE_AZ',
+      vpcSubnetIds: [
+        vpc.selectSubnets({
+          availabilityZones: ['us-east-1b', 'us-east-1c', 'us-east-1d'],
+        }).subnets[0].subnetId,
+      ],
+      vpcSecurityGroupIds: [influxSg.securityGroupId],
     });
     influxDb.node.addDependency(influxSecret);
 
@@ -134,7 +133,7 @@ export class BmsStack extends cdk.Stack {
       SIM_STATE_TABLE: simStateTable.tableName,
       ALERT_TOPIC_ARN: alertTopic.topicArn,
       COLD_BUCKET: coldBucket.bucketName,
-      INFLUX_URL: cdk.Fn.join('', [cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString(), ':8086']),
+      INFLUX_URL: cdk.Fn.join('', [influxDb.attrEndpoint, ':8086']),
     };
 
     const backendCode = lambda.Code.fromAsset(path.join(__dirname, '../../backend/dist'));
@@ -420,7 +419,7 @@ export class BmsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'StateMachineArn', { value: stateMachine.stateMachineArn });
     new cdk.CfnOutput(this, 'SensorTableName', { value: sensorTable.tableName });
     new cdk.CfnOutput(this, 'ColdBucket', { value: coldBucket.bucketName });
-    new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: cdk.Fn.getAtt('InfluxDb', 'Endpoint').toString() });
-    new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: cdk.Fn.getAtt('InfluxDb', 'InfluxAuthParametersSecretArn').toString() });
+    new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: influxDb.attrEndpoint });
+    new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: influxDb.attrInfluxAuthParametersSecretArn });
   }
 }
