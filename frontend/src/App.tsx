@@ -322,7 +322,7 @@ export default function App() {
                 whiteSpace: "nowrap",
               }}
             >
-              {fmtCountdown(countdown)}
+              Auto-stop {fmtCountdown(countdown)}
             </span>
           )}
           <select
