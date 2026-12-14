@@ -141,3 +141,23 @@ See **[mcp-server/SETUP.md](mcp-server/SETUP.md)** for prerequisites, Claude Des
 Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Python 3.12+.
 
 > **Cost warning** — `db.influx.medium` bills ~$0.371/hr (~$268/mo) with no stop/start API and no scale-to-zero. Run `./scripts/infra-down.sh` when the demo is not in active use. Do not delete resources individually via the AWS console — that causes CloudFormation drift and breaks the next `cdk deploy`.
+
+---
+
+## Post-Deployment Testing / Optimisations
+
+| Date | Commit | Summary |
+|---|---|---|
+| 2026-12-14 | `0925397` | Fix stoppingRef not resetting after stop — caused persistent button flicker |
+| 2026-12-14 | `37b9132` | Ask button redesign — gradient, glow, hover lift, shimmer loading state |
+| 2026-12-14 | `728127e` | Auto-stop label shows frozen initial duration until first WebSocket reading arrives |
+| 2026-12-14 | `161b3fc` | Gate countdown display on first data received; suppress offline banner while running |
+| 2026-12-14 | `a9289f1` | Add 🏢 emoji favicon |
+| 2026-12-14 | `bc44dab` | Restore missing Auto-stop label in countdown display |
+| 2026-12-13 | `f69a45c` | Consolidate all controls into single sub-nav strip below nav bar |
+| 2026-12-13 | `e95e68c` | Live status moves into nav right on desktop; strip shows mobile-only |
+| 2026-12-13 | `19e3abd` | Show countdown + dropdown + button together in nav on desktop (≥480px) |
+| 2026-12-13 | `d50c50e` | Fix zone card cutoff and AI card alignment; short title on mobile |
+| 2026-12-13 | `a7ca60d` | Move duration select to sub-nav strip; fixes button cutoff on mobile |
+| 2026-12-13 | `8317dd2` | True 3-col flex centering in nav; shorten offline banner text |
+| 2026-12-13 | `5a481dd` | Sticky status strip; compact zone cards; hide Portfolio label on small screens |
