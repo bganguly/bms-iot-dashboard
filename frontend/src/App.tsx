@@ -264,6 +264,19 @@ export default function App() {
               justifyContent: "flex-end",
             }}
           >
+            {running && !stopping && countdown !== null && (
+              <span
+                className="nav-countdown"
+                style={{
+                  fontSize: "0.8rem",
+                  color: "#fbbf24",
+                  fontVariantNumeric: "tabular-nums",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {fmtCountdown(countdown)}
+              </span>
+            )}
             <select
               value={autoStopMins}
               onChange={(e) => setAutoStopMins(Number(e.target.value))}
@@ -389,13 +402,14 @@ export default function App() {
         )}
         {running && !stopping && countdown !== null && (
           <span
+            className="strip-countdown"
             style={{
               fontSize: "0.72rem",
               color: "#fbbf24",
               fontVariantNumeric: "tabular-nums",
             }}
           >
-            Auto-stop {fmtCountdown(countdown)}
+            {fmtCountdown(countdown)}
           </span>
         )}
       </div>
