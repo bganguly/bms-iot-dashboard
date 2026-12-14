@@ -319,7 +319,7 @@ export default function App() {
           </span>
         )}
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          {running && !stopping && countdown !== null && simDataFlowing && (
+          {running && !stopping && (
             <span
               style={{
                 fontSize: "0.78rem",
@@ -328,7 +328,10 @@ export default function App() {
                 whiteSpace: "nowrap",
               }}
             >
-              Auto-stop {fmtCountdown(countdown)}
+              Auto-stop{" "}
+              {simDataFlowing && countdown !== null
+                ? fmtCountdown(countdown)
+                : fmtCountdown(autoStopMins * 60)}
             </span>
           )}
           <select
