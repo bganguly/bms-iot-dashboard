@@ -252,7 +252,8 @@ export default function App() {
               whiteSpace: "nowrap",
             }}
           >
-            BMS IoT Dashboard
+            <span className="nav-title-short">BMS IoT</span>
+            <span className="nav-title-long">BMS IoT Dashboard</span>
           </span>
           <div
             style={{
@@ -263,6 +264,25 @@ export default function App() {
               justifyContent: "flex-end",
             }}
           >
+            <select
+              value={autoStopMins}
+              onChange={(e) => setAutoStopMins(Number(e.target.value))}
+              style={{
+                background: "#1e293b",
+                border: "1px solid #334155",
+                borderRadius: "6px",
+                color: "#94a3b8",
+                fontSize: "0.8rem",
+                padding: "4px 6px",
+                cursor: "pointer",
+              }}
+            >
+              <option value={DEFAULT_AUTO_STOP_MINS}>
+                {DEFAULT_AUTO_STOP_MINS} min
+              </option>
+              <option value={5}>5 min</option>
+              <option value={10}>10 min</option>
+            </select>
             {stopping ? (
               <button
                 disabled
@@ -314,6 +334,8 @@ export default function App() {
           </div>
         </div>
       </nav>
+
+      <div style={{ height: "3.5rem" }} />
 
       <div
         style={{
@@ -375,27 +397,6 @@ export default function App() {
           >
             Auto-stop {fmtCountdown(countdown)}
           </span>
-        )}
-        {!running && !stopping && (
-          <select
-            value={autoStopMins}
-            onChange={(e) => setAutoStopMins(Number(e.target.value))}
-            style={{
-              background: "#1e293b",
-              border: "1px solid #334155",
-              borderRadius: "5px",
-              color: "#94a3b8",
-              fontSize: "0.72rem",
-              padding: "2px 6px",
-              cursor: "pointer",
-            }}
-          >
-            <option value={DEFAULT_AUTO_STOP_MINS}>
-              {DEFAULT_AUTO_STOP_MINS} min
-            </option>
-            <option value={5}>5 min</option>
-            <option value={10}>10 min</option>
-          </select>
         )}
       </div>
 
@@ -485,14 +486,7 @@ export default function App() {
           />
         </div>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: "24px",
-            marginTop: "24px",
-          }}
-        >
+        <div className="bottom-grid" style={{ marginTop: "24px" }}>
           <AlertPanel alerts={alerts} />
           <NLQuery apiUrl={API_URL} />
         </div>
