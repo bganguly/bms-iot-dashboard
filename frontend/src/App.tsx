@@ -264,6 +264,24 @@ export default function App() {
               justifyContent: "flex-end",
             }}
           >
+            {wsConnecting ? (
+              <span
+                className="nav-status"
+                style={{ fontSize: "0.8rem", color: "#94a3b8" }}
+              >
+                ◌ Connecting
+              </span>
+            ) : (
+              <span
+                className="nav-status"
+                style={{
+                  fontSize: "0.8rem",
+                  color: connected ? "#22c55e" : "#ef4444",
+                }}
+              >
+                ● {connected ? "Live" : "Off"}
+              </span>
+            )}
             {running && !stopping && countdown !== null && (
               <span
                 className="nav-countdown"
@@ -368,6 +386,7 @@ export default function App() {
       >
         {wsConnecting ? (
           <span
+            className="strip-status"
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -392,6 +411,7 @@ export default function App() {
           </span>
         ) : (
           <span
+            className="strip-status"
             style={{
               fontSize: "0.72rem",
               color: connected ? "#22c55e" : "#ef4444",
