@@ -18,7 +18,7 @@ Real-time **Building Management System** dashboard on AWS. Runs simulated BMS se
 
 ## Using the App
 
-1. **Begin simulated BMS sensor read-in** — click **Start** in the UI; this triggers Step Functions, which loops a Lambda every 3 seconds publishing MQTT sensor readings to IoT Core. Select 5 or 10 minutes in the auto-stop dropdown before starting — the UI countdown will automatically call the stop endpoint when it expires, limiting DynamoDB and InfluxDB write costs.
+1. **Begin simulated BMS sensor read-in** — click **Start** in the UI; this triggers Step Functions, which loops a Lambda every 3 seconds publishing MQTT sensor readings to IoT Core. Select 1, 2, or 5 minutes in the auto-stop dropdown before starting — the UI countdown will automatically call the stop endpoint when it expires, limiting DynamoDB and InfluxDB write costs.
 2. **Watch the live feed** — the dashboard receives real-time WebSocket pushes as readings arrive; gauges and charts update automatically.
 3. **Ask a question** — type a natural-language query (e.g. "Which zone has the highest CO₂ trend?") and press **Ask**; Bedrock returns a grounded answer.
 4. **Stop the sensor feed** — click **Stop** at any time to halt the Step Functions loop immediately; the auto-stop countdown does the same thing automatically at expiry.
@@ -32,7 +32,7 @@ Real-time **Building Management System** dashboard on AWS. Runs simulated BMS se
 
 ### IoT data flow — step by step
 
-1. **UI → API Gateway HTTP** — clicking **Start** POSTs to an HTTP API endpoint that invokes a Lambda, which starts a Step Functions state machine.
+1. **UI → API Gateway HTTP** — clicking **Start** POSTs to an HTTP API endpoint that invokes a Lambda, which starts a Step Functions state machine. A page refresh re-establishes the WebSocket connection independently — it does not restart the sensor feed.
 2. **Step Functions → Simulator Lambda** — the state machine loops every 3 seconds, invoking the simulator Lambda, which publishes an MQTT message to AWS IoT Core via the IoT Device SDK.
 3. **IoT Core Rule → Ingest Lambda** — an IoT rule matches the topic and triggers an ingest Lambda that writes the reading to both DynamoDB (latest state) and Timestream (time-series history).
 4. **DynamoDB Streams → SNS → SQS** — the DynamoDB stream fires an event; a stream Lambda fans it out through SNS → SQS for async downstream consumers.
