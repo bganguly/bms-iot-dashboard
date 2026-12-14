@@ -153,7 +153,6 @@ Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Pyth
 | 2026-12-14 | `728127e` | Auto-stop label shows frozen initial duration until first WebSocket reading arrives |
 | 2026-12-14 | `161b3fc` | Gate countdown display on first data received; suppress offline banner while running |
 | 2026-12-14 | `a9289f1` | Add 🏢 emoji favicon |
-| 2026-12-14 | `bc44dab` | Restore missing Auto-stop label in countdown display |
 | 2026-12-13 | `f69a45c` | Consolidate all controls into single sub-nav strip below nav bar |
 | 2026-12-13 | `e95e68c` | Live status moves into nav right on desktop; strip shows mobile-only |
 | 2026-12-13 | `19e3abd` | Show countdown + dropdown + button together in nav on desktop (≥480px) |
