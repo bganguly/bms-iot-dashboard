@@ -71,7 +71,8 @@ export function InfluxChart({ zoneId, apiUrl, running = false }: Props) {
         co2: r.co2,
         humidity: r.humidity,
       }))
-      .filter((p) => p.ts > afterTs);
+      .filter((p) => p.ts > afterTs)
+      .sort((a, b) => a.ts - b.ts);
     const out: PlotRow[] = [];
     pts.forEach((p, i) => {
       const prev =
