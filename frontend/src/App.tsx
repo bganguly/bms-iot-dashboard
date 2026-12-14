@@ -36,6 +36,7 @@ export default function App() {
   const stopSimRef = useRef(stopSim);
   stopSimRef.current = stopSim; // keep current across renders
   const countdownStartedRef = useRef(false);
+  const sessionEndedRef = useRef(false);
 
   const clearCountdown = () => {
     if (countdownRef.current) {
@@ -47,6 +48,7 @@ export default function App() {
 
   const handleStop = useCallback(async () => {
     stoppingRef.current = true;
+    sessionEndedRef.current = true;
     setStopping(true);
     setSimDataFlowing(false);
     clearCountdown();
@@ -64,6 +66,7 @@ export default function App() {
 
   const handleStart = async () => {
     stoppingRef.current = false;
+    sessionEndedRef.current = false;
     setStopping(false);
     setSimDataFlowing(false);
     countdownStartedRef.current = false;
@@ -75,6 +78,7 @@ export default function App() {
     if (msg.type === "sim_started") {
       if (stoppingRef.current) return;
       stoppingRef.current = false;
+      sessionEndedRef.current = false;
       setStopping(false);
       setRunning(true);
       countdownStartedRef.current = false;
@@ -82,6 +86,7 @@ export default function App() {
     } else if (msg.type === "sim_stopped") {
       if (!runningRef.current && !stoppingRef.current) return;
       stoppingRef.current = true;
+      sessionEndedRef.current = true;
       setStopping(true);
       setSimDataFlowing(false);
       clearCountdown();
@@ -96,7 +101,7 @@ export default function App() {
         stoppingRef.current = false;
       }, 600);
     } else if (msg.type === "reading") {
-      if (stoppingRef.current) return;
+      if (stoppingRef.current || sessionEndedRef.current) return;
       const r = msg.data as SensorReading;
       setReadings((prev) => ({ ...prev, [r.zoneId]: r }));
       setRunning(true);
@@ -120,6 +125,7 @@ export default function App() {
             countdownRef.current = null;
             setCountdown(null);
             stoppingRef.current = true;
+            sessionEndedRef.current = true;
             setStopping(true);
             if (wsIdleRef.current) {
               clearTimeout(wsIdleRef.current);
@@ -162,6 +168,7 @@ export default function App() {
 
   useEffect(() => {
     if (!API_URL) return;
+    sessionEndedRef.current = false;
     startSim();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
