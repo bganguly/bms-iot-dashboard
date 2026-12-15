@@ -162,7 +162,7 @@ Requires: AWS CLI configured, CDK bootstrapped (`cdk bootstrap`), Node 20+, Pyth
 | Date | Commit | Summary |
 |---|---|---|
 | 2026-12-15 | `1c379ee`…`16478ee` | Switch default InfluxDB target to Cloud Serverless — deploy.sh now allows either AWS-managed or InfluxDB Cloud target |
-| 2026-12-15 | `dafe849`…`49097ce` | InfluxDB v3 Core (`INFLUXDB_V3_CORE`, port 8181) managed via CDK custom resource — used CloudTrail to confirm console uses `dbParameterGroupIdentifier=InfluxDBV3Core`; iteratively discovered required Lambda IAM/EC2 permissions |
+| 2026-12-15 | `dafe849`…`49097ce` | InfluxDB v3 Core (port 8181) managed via CDK custom resource — used CloudTrail to confirm console uses `dbParameterGroupIdentifier=InfluxDBV3Core` |
 | 2026-12-14 | `d8a41bd` `a533128` | InfluxDB chart improved to report separate datasets per session — lowered gap threshold to 20s and fixed row sort order before gap detection |
 | 2026-12-14 | `0925397` | Button kept switching between "Stop" and "Stopping…" after feed stopped — fixed by resetting `stoppingRef` on completion |
 | 2026-12-14 | `37b9132` | Ask button redesign — gradient, glow, hover lift, shimmer loading state |
