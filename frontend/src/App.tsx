@@ -3,6 +3,7 @@ import { ZoneGrid } from "./components/ZoneGrid";
 import { AlertPanel } from "./components/AlertPanel";
 import { NLQuery } from "./components/NLQuery";
 import { InfluxChart } from "./components/InfluxChart";
+import { ZoneSelector } from "./components/ZoneSelector";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { useSimulator } from "./hooks/useSimulator";
 import { SensorReading, Alert } from "./types";
@@ -10,8 +11,6 @@ import "./app.css";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 const WS_URL = import.meta.env.VITE_WS_URL ?? "";
-
-const ZONES = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2"];
 
 const WS_IDLE_MS = 6_000;
 const DEFAULT_AUTO_STOP_MINS = 1;
@@ -265,18 +264,7 @@ export default function App() {
         <ZoneGrid readings={readings} />
 
         <div className="app-zone-section">
-          <div className="app-zone-header">
-            <span className="app-zone-label">Zone:</span>
-            {ZONES.map((z) => (
-              <button
-                key={z}
-                onClick={() => setSelectedZone(z)}
-                className={`app-zone-btn${selectedZone === z ? " app-zone-btn--active" : ""}`}
-              >
-                {z}
-              </button>
-            ))}
-          </div>
+          <ZoneSelector selected={selectedZone} onChange={setSelectedZone} />
           <InfluxChart
             zoneId={selectedZone}
             apiUrl={API_URL}
