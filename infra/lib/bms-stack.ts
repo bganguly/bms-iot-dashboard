@@ -167,7 +167,12 @@ export class BmsStack extends cdk.Stack {
       resources: ['*'],
     }));
     influxEventFn.addToRolePolicy(new iam.PolicyStatement({
-      actions: ['ec2:DescribeSubnets', 'ec2:DescribeVpcs', 'ec2:DescribeSecurityGroups'],
+      actions: [
+        'ec2:DescribeSubnets', 'ec2:DescribeVpcs', 'ec2:DescribeSecurityGroups',
+        'ec2:DescribeNetworkInterfaces',
+        'ec2:CreateNetworkInterface', 'ec2:DeleteNetworkInterface',
+        'ec2:CreateNetworkInterfacePermission',
+      ],
       resources: ['*'],
     }));
     influxIsCompleteFn.addToRolePolicy(new iam.PolicyStatement({
