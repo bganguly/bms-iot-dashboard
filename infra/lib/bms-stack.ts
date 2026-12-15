@@ -183,7 +183,12 @@ export class BmsStack extends cdk.Stack {
     });
 
     influxEventFn.addToRolePolicy(new iam.PolicyStatement({
-      actions: ['timestream-influxdb:CreateDbCluster', 'timestream-influxdb:DeleteDbCluster'],
+      actions: [
+        'timestream-influxdb:CreateDbCluster',
+        'timestream-influxdb:CreateDbInstance',
+        'timestream-influxdb:DeleteDbCluster',
+        'timestream-influxdb:DeleteDbInstance',
+      ],
       resources: ['*'],
     }));
     influxEventFn.addToRolePolicy(new iam.PolicyStatement({
