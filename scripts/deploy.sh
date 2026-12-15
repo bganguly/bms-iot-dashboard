@@ -46,7 +46,7 @@ _resolve_influx_creds() {
       INFLUX_URL="$(grep '^INFLUX_URL=' "$CREDS_FILE" | cut -d= -f2-)"
       INFLUX_TOKEN="$(grep '^INFLUX_TOKEN=' "$CREDS_FILE" | cut -d= -f2-)"
       INFLUX_DATABASE="$(grep '^INFLUX_DATABASE=' "$CREDS_FILE" | cut -d= -f2-)"
-      _ok "Loaded ${label} config from ${CREDS_FILE}"
+      printf '  · Loaded %s config from %s\n' "$label" "$CREDS_FILE"
       return 0
     fi
   fi
@@ -71,14 +71,14 @@ _resolve_influx_creds() {
     INFLUX_DATABASE="${INFLUX_DATABASE:-influx_test}"
     printf 'INFLUX_TARGET=%s\nINFLUX_URL=%s\nINFLUX_TOKEN=%s\nINFLUX_DATABASE=%s\n' \
       "$INFLUX_TARGET" "$INFLUX_URL" "$INFLUX_TOKEN" "$INFLUX_DATABASE" > "$CREDS_FILE"
-    _ok "Saved Cloud config to ${CREDS_FILE}"
+    printf '  · Saved Cloud config to %s\n' "$CREDS_FILE"
   else
     INFLUX_URL=""
     INFLUX_TOKEN=""
     INFLUX_DATABASE="sensor-readings"
     printf 'INFLUX_TARGET=%s\nINFLUX_URL=%s\nINFLUX_DATABASE=%s\n' \
       "$INFLUX_TARGET" "$INFLUX_URL" "$INFLUX_DATABASE" > "$CREDS_FILE"
-    _ok "Saved AWS Timestream target to ${CREDS_FILE}"
+    printf '  · Saved AWS Timestream target to %s\n' "$CREDS_FILE"
   fi
 }
 
