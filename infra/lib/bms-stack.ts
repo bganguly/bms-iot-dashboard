@@ -166,6 +166,10 @@ export class BmsStack extends cdk.Stack {
       actions: ['timestream-influxdb:*'],
       resources: ['*'],
     }));
+    influxEventFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['ec2:DescribeSubnets', 'ec2:DescribeVpcs', 'ec2:DescribeSecurityGroups'],
+      resources: ['*'],
+    }));
     influxIsCompleteFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['timestream-influxdb:GetDbCluster'],
       resources: ['*'],
