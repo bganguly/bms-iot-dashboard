@@ -87,15 +87,6 @@ export class BmsStack extends cdk.Stack {
     });
 
     // ── Timestream for InfluxDB ───────────────────────────────────────────
-    const influxSecret = new secretsmanager.Secret(this, 'InfluxAdminPassword', {
-      secretName: 'bms-influxdb-admin-password',
-      generateSecretString: {
-        excludePunctuation: true,
-        passwordLength: 20,
-      },
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-    });
-
     const vpc = ec2.Vpc.fromLookup(this, 'DefaultVpc', { isDefault: true });
 
     const influxSg = new ec2.SecurityGroup(this, 'InfluxSg', {
@@ -120,18 +111,14 @@ export class BmsStack extends cdk.Stack {
         '',
         'def on_event(event, context):',
         '    props = event.get("ResourceProperties", {})',
-        '    sm = boto3.client("secretsmanager")',
-        '    password = sm.get_secret_value(SecretId=props["secretArn"])["SecretString"]',
         '    client = boto3.client("timestream-influxdb")',
         '    rt = event["RequestType"]',
         '    if rt == "Create":',
         '        resp = client.create_db_cluster(',
         '            name="bms-influxdb-v3",',
         '            dbInstanceType="db.influx.medium",',
-        '            organization="bms",',
-        '            bucket="sensor-readings",',
-        '            username="admin",',
-        '            password=password,',
+        '            dbParameterGroupIdentifier="InfluxDBV3Core",',
+        '            networkType="IPV4",',
         '            publiclyAccessible=True,',
         '            port=8181,',
         '            vpcSubnetIds=[props["vpcSubnetId"]],',
@@ -191,10 +178,6 @@ export class BmsStack extends cdk.Stack {
       ],
       resources: ['*'],
     }));
-    influxEventFn.addToRolePolicy(new iam.PolicyStatement({
-      actions: ['secretsmanager:GetSecretValue'],
-      resources: [influxSecret.secretArn],
-    }));
     influxIsCompleteFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['timestream-influxdb:GetDbCluster'],
       resources: ['*'],
@@ -210,12 +193,10 @@ export class BmsStack extends cdk.Stack {
     const influxDb = new cdk.CustomResource(this, 'InfluxDbCluster', {
       serviceToken: influxProvider.serviceToken,
       properties: {
-        secretArn: influxSecret.secretArn,
         vpcSubnetId: 'subnet-095b8f10ae30bd5ab',
         vpcSecurityGroupId: influxSg.securityGroupId,
       },
     });
-    influxDb.node.addDependency(influxSecret);
 
     // ── Lambda shared env ─────────────────────────────────────────────────
     const commonEnv = {
@@ -514,6 +495,5 @@ export class BmsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: influxDb.getAttString('Endpoint') });
     new cdk.CfnOutput(this, 'InfluxDbId', { value: influxDb.getAttString('ClusterId') });
     new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: influxDb.getAttString('InfluxAuthSecretArn') });
-    new cdk.CfnOutput(this, 'InfluxAdminSecretArn', { value: influxSecret.secretArn });
   }
 }
