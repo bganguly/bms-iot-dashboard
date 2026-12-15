@@ -14,7 +14,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
-import * as timestream from 'aws-cdk-lib/aws-timestream';
+import * as cr from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
 import * as path from 'path';
 
@@ -106,26 +106,103 @@ export class BmsStack extends cdk.Stack {
     influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
     influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8181), 'InfluxDB v3 Arrow Flight');
 
-    // CfnInfluxDBCluster → AWS::Timestream::InfluxDBCluster → always v3 Core (object storage / Parquet)
-    // CfnInfluxDBInstance → AWS::Timestream::InfluxDBInstance → v2.7 only
-    // Subnets exclude us-east-1a (use1-az3) which is incompatible with db.influx.medium
-    const influxDb = new timestream.CfnInfluxDBCluster(this, 'InfluxDbCluster', {
-      name: 'bms-influxdb-v3',
-      dbInstanceType: 'db.influx.medium',
-      organization: 'bms',
-      bucket: 'sensor-readings',
-      username: 'admin',
-      password: influxSecret.secretValue.unsafeUnwrap(),
-      publiclyAccessible: true,
-      vpcSubnetIds: [
-        'subnet-095b8f10ae30bd5ab', // us-east-1b use1-az4
-        'subnet-07b4c89a94276357d', // us-east-1c use1-az1
-        'subnet-0eb8827acd30f8dfa', // us-east-1d use1-az6
-        'subnet-05b7668c9880501b6', // us-east-1e use1-az2
-        'subnet-090230f5b9f8f58b4', // us-east-1f use1-az5
-      ],
-      vpcSecurityGroupIds: [influxSg.securityGroupId],
-      port: 8181,
+    // AwsCustomResource + Provider pattern: creates a single-node v3 Core cluster by calling
+    // the timestream-influxdb API directly without 'deploymentType'.
+    // CFN's CfnInfluxDBCluster forces MULTI_NODE_READ_REPLICAS (expensive); omitting deploymentType
+    // via the raw API defaults to single-node (~$375/mo vs ~$1100+/mo).
+    const influxEventFn = new lambda.Function(this, 'InfluxClusterEventFn', {
+      functionName: 'bms-influx-cluster-event',
+      runtime: lambda.Runtime.PYTHON_3_12,
+      handler: 'index.on_event',
+      timeout: cdk.Duration.seconds(60),
+      code: lambda.Code.fromInline([
+        'import boto3',
+        '',
+        'def on_event(event, context):',
+        '    props = event.get("ResourceProperties", {})',
+        '    client = boto3.client("timestream-influxdb")',
+        '    rt = event["RequestType"]',
+        '    if rt == "Create":',
+        '        resp = client.create_db_cluster(',
+        '            name="bms-influxdb-v3",',
+        '            dbInstanceType="db.influx.medium",',
+        '            organization="bms",',
+        '            bucket="sensor-readings",',
+        '            username="admin",',
+        '            password=props["password"],',
+        '            publiclyAccessible=True,',
+        '            port=8181,',
+        '            vpcSubnetIds=[props["vpcSubnetId"]],',
+        '            vpcSecurityGroupIds=[props["vpcSecurityGroupId"]],',
+        '        )',
+        '        return {"PhysicalResourceId": resp["dbClusterId"]}',
+        '    if rt == "Delete":',
+        '        try:',
+        '            client.delete_db_cluster(dbClusterId=event["PhysicalResourceId"])',
+        '        except client.exceptions.ResourceNotFoundException:',
+        '            pass',
+        '        return {"PhysicalResourceId": event["PhysicalResourceId"]}',
+        '    return {"PhysicalResourceId": event["PhysicalResourceId"]}',
+      ].join('\n')),
+    });
+
+    const influxIsCompleteFn = new lambda.Function(this, 'InfluxClusterIsCompleteFn', {
+      functionName: 'bms-influx-cluster-poll',
+      runtime: lambda.Runtime.PYTHON_3_12,
+      handler: 'index.is_complete',
+      timeout: cdk.Duration.seconds(30),
+      code: lambda.Code.fromInline([
+        'import boto3',
+        '',
+        'def is_complete(event, context):',
+        '    client = boto3.client("timestream-influxdb")',
+        '    cid = event["PhysicalResourceId"]',
+        '    if event["RequestType"] == "Delete":',
+        '        try:',
+        '            client.get_db_cluster(dbClusterId=cid)',
+        '            return {"IsComplete": False}',
+        '        except client.exceptions.ResourceNotFoundException:',
+        '            return {"IsComplete": True}',
+        '    resp = client.get_db_cluster(dbClusterId=cid)',
+        '    status = resp.get("status", "")',
+        '    if status == "AVAILABLE":',
+        '        return {',
+        '            "IsComplete": True,',
+        '            "Data": {',
+        '                "Endpoint": resp.get("endpoint", ""),',
+        '                "InfluxAuthSecretArn": resp.get("influxAuthParametersSecretArn", ""),',
+        '                "ClusterId": cid,',
+        '            },',
+        '        }',
+        '    if status in ("FAILED", "DELETED", "REBOOT_FAILED", "RESTORE_FAILED"):',
+        '        raise Exception(f"Cluster in terminal state: {status}")',
+        '    return {"IsComplete": False}',
+      ].join('\n')),
+    });
+
+    influxEventFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['timestream-influxdb:CreateDbCluster', 'timestream-influxdb:DeleteDbCluster'],
+      resources: ['*'],
+    }));
+    influxIsCompleteFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['timestream-influxdb:GetDbCluster'],
+      resources: ['*'],
+    }));
+
+    const influxProvider = new cr.Provider(this, 'InfluxClusterProvider', {
+      onEventHandler: influxEventFn,
+      isCompleteHandler: influxIsCompleteFn,
+      queryInterval: cdk.Duration.seconds(30),
+      totalTimeout: cdk.Duration.minutes(30),
+    });
+
+    const influxDb = new cdk.CustomResource(this, 'InfluxDbCluster', {
+      serviceToken: influxProvider.serviceToken,
+      properties: {
+        password: influxSecret.secretValue.unsafeUnwrap(),
+        vpcSubnetId: 'subnet-095b8f10ae30bd5ab',
+        vpcSecurityGroupId: influxSg.securityGroupId,
+      },
     });
     influxDb.node.addDependency(influxSecret);
 
@@ -137,7 +214,7 @@ export class BmsStack extends cdk.Stack {
       SIM_STATE_TABLE: simStateTable.tableName,
       ALERT_TOPIC_ARN: alertTopic.topicArn,
       COLD_BUCKET: coldBucket.bucketName,
-      INFLUX_URL: cdk.Fn.join('', ['https://', influxDb.attrEndpoint, ':8181']),
+      INFLUX_URL: cdk.Fn.join('', ['https://', influxDb.getAttString('Endpoint'), ':8181']),
     };
 
     const backendCode = lambda.Code.fromAsset(path.join(__dirname, '../../backend/dist'));
@@ -423,9 +500,9 @@ export class BmsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'StateMachineArn', { value: stateMachine.stateMachineArn });
     new cdk.CfnOutput(this, 'SensorTableName', { value: sensorTable.tableName });
     new cdk.CfnOutput(this, 'ColdBucket', { value: coldBucket.bucketName });
-    new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: influxDb.attrEndpoint });
-    new cdk.CfnOutput(this, 'InfluxDbId', { value: influxDb.attrId });
-    new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: influxDb.attrInfluxAuthParametersSecretArn });
+    new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: influxDb.getAttString('Endpoint') });
+    new cdk.CfnOutput(this, 'InfluxDbId', { value: influxDb.getAttString('ClusterId') });
+    new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: influxDb.getAttString('InfluxAuthSecretArn') });
     new cdk.CfnOutput(this, 'InfluxAdminSecretArn', { value: influxSecret.secretArn });
   }
 }
