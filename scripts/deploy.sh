@@ -6,6 +6,8 @@ _on_exit() { local c=$?; [[ $c -ne 0 ]] && printf '\n[deploy.sh] ABORTED (exit %
 trap _on_exit EXIT
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+FRONTEND_ONLY=0
+for _arg in "$@"; do [[ "$_arg" == "--frontend-only" ]] && FRONTEND_ONLY=1; done
 ENV_FILE="$ROOT/.env.aws"
 CREDS_FILE="$ROOT/.influx-creds"
 REGION="${AWS_REGION:-us-east-1}"
@@ -345,7 +347,30 @@ _post_deploy_checks() {
   printf '\nTear down: ./scripts/infra-down.sh\n'
 }
 
+# ── Frontend-only deploy ──────────────────────────────────────────────────────
+
+_deploy_frontend_only() {
+  _STEP="frontend-only deploy"
+  [[ -f "$ENV_FILE" ]] || {
+    printf '\nNo %s found — run a full deploy first to get the API URLs.\n' "$ENV_FILE" >&2
+    exit 1
+  }
+  source "$ENV_FILE"
+  [[ -n "${HTTP_URL:-}" && -n "${WS_URL:-}" ]] || {
+    printf '\nHTTP_URL / WS_URL not set in %s\n' "$ENV_FILE" >&2; exit 1
+  }
+  printf '\n=== frontend-only deploy (skipping CDK) ===\n'
+  printf '  API → %s\n' "$HTTP_URL"
+  _build_frontend
+  printf '\nDone.\n'
+}
+
 # ── Main ──────────────────────────────────────────────────────────────────────
+
+if (( FRONTEND_ONLY )); then
+  _deploy_frontend_only
+  exit 0
+fi
 
 _prompt_menu
 
