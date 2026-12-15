@@ -105,17 +105,17 @@ export class BmsStack extends cdk.Stack {
     });
     influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
 
-    const influxDb = new timestream.CfnInfluxDBCluster(this, 'InfluxDb', {
+    const influxDb = new timestream.CfnInfluxDBInstance(this, 'InfluxDb', {
       name: 'bms-influxdb',
       dbInstanceType: 'db.influx.medium',
-      dbStorageType: 'InfluxIOIncludedT3',
+      dbStorageType: 'InfluxIOIncludedT1',
+      dbParameterGroupIdentifier: 'InfluxDBV3CoreMediumDefault',
       allocatedStorage: 20,
       organization: 'bms',
       bucket: 'sensor-readings',
       username: 'admin',
       password: influxSecret.secretValue.unsafeUnwrap(),
       publiclyAccessible: true,
-      deploymentType: 'SINGLE_AZ',
       vpcSubnetIds: [
         vpc.selectSubnets({
           availabilityZones: ['us-east-1b', 'us-east-1c', 'us-east-1d'],
