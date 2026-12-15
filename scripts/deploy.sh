@@ -258,6 +258,39 @@ ENVEOF
   printf '\nSaved %s\n' "$ENV_FILE"
 }
 
+# ── Cleanup AWS Timestream cluster (cloud target only) ───────────────────────
+
+_cleanup_aws_influx() {
+  [[ "${INFLUX_TARGET:-cloud}" != "cloud" ]] && return 0
+
+  _STEP="cleanup AWS InfluxDB"
+  printf '\n==> Checking for AWS Timestream InfluxDB clusters to remove...\n'
+
+  local CLUSTER_IDS
+  CLUSTER_IDS=$(aws timestream-influxdb list-db-clusters \
+    --region "$REGION" \
+    --query "items[].dbClusterId" \
+    --output text 2>/dev/null || true)
+
+  [[ -z "$CLUSTER_IDS" || "$CLUSTER_IDS" == "None" ]] && {
+    printf '  No AWS Timestream clusters found.\n'
+    return 0
+  }
+
+  for CID in $CLUSTER_IDS; do
+    printf '  Found cluster: %s\n' "$CID"
+    printf '  Delete to avoid charges? [Y/n]: '
+    read -r _DEL
+    if [[ "${_DEL:-Y}" =~ ^[Yy]$ ]]; then
+      aws timestream-influxdb delete-db-cluster \
+        --db-cluster-id "$CID" --region "$REGION" >/dev/null
+      printf '  Deletion initiated for %s (takes a few minutes)\n' "$CID"
+    else
+      printf '  Skipped — cluster %s still running (charges apply)\n' "$CID"
+    fi
+  done
+}
+
 # ── Post-deploy health checks ─────────────────────────────────────────────────
 
 _post_deploy_checks() {
@@ -316,6 +349,7 @@ else
   _resolve_influx_creds
   _cdk_deploy
   _post_cdk
+  _cleanup_aws_influx
   _build_frontend
   _persist_config
   _post_deploy_checks
