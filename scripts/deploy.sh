@@ -191,11 +191,18 @@ _post_cdk() {
   local OUTPUTS="$ROOT/infra/cdk-outputs.json"
   HTTP_URL=$(jq -r ".${STACK_NAME}.HttpApiUrl" "$OUTPUTS")
   WS_URL=$(jq -r ".${STACK_NAME}.WsApiUrl" "$OUTPUTS")
+  printf '  HTTP API  : %s\n' "$HTTP_URL"
+  printf '  WS  API   : %s\n' "$WS_URL"
+
+  if [[ "${INFLUX_TARGET:-cloud}" == "cloud" ]]; then
+    printf '  InfluxDB  : %s (Cloud)\n' "$INFLUX_URL"
+    printf '  · INFLUX_TOKEN and INFLUX_DATABASE set via CDK context — no Secrets Manager step needed\n'
+    return 0
+  fi
+
   local INFLUX_ENDPOINT INFLUX_AUTH_SECRET
   INFLUX_ENDPOINT=$(jq -r ".${STACK_NAME}.InfluxDbEndpoint" "$OUTPUTS")
   INFLUX_AUTH_SECRET=$(jq -r ".${STACK_NAME}.InfluxAuthSecretArn" "$OUTPUTS")
-  printf '  HTTP API  : %s\n' "$HTTP_URL"
-  printf '  WS  API   : %s\n' "$WS_URL"
   printf '  InfluxDB  : %s\n' "$INFLUX_ENDPOINT"
 
   _STEP="InfluxDB token"
@@ -211,7 +218,6 @@ print(d.get('token') or d.get('password') or '')
 ")
 
   _STEP="set Lambda env"
-  [[ "${INFLUX_TARGET:-cloud}" == "cloud" ]] && { printf '\n  (Cloud target — INFLUX_TOKEN set via CDK context, skipping Secrets Manager step)\n'; return 0; }
   for FN_NAME in bms-iot-ingest bms-influx-history bms-query-bedrock; do
     local CURRENT_ENV UPDATED_ENV
     CURRENT_ENV=$(aws lambda get-function-configuration --function-name "$FN_NAME" \
