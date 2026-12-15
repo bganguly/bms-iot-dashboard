@@ -38,7 +38,7 @@ export const handler = async (event: SensorReading & { _topic?: string }) => {
       .setFloatField('humidity', reading.humidity)
       .setIntegerField('occupancy', reading.occupancy ? 1 : 0)
       .setTimestamp(new Date(reading.timestamp));
-    await client.write(point, 'sensor-readings');
+    await client.write(point, 'sensor-readings', 'bms');
     await client.close();
   }
 
