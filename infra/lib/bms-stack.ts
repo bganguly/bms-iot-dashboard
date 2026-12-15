@@ -106,18 +106,24 @@ export class BmsStack extends cdk.Stack {
     influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
     influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8181), 'InfluxDB v3 Arrow Flight');
 
-    const influxDb = new timestream.CfnInfluxDBInstance(this, 'InfluxDbInstance', {
+    // CfnInfluxDBCluster → AWS::Timestream::InfluxDBCluster → always v3 Core (object storage / Parquet)
+    // CfnInfluxDBInstance → AWS::Timestream::InfluxDBInstance → v2.7 only
+    // Subnets exclude us-east-1a (use1-az3) which is incompatible with db.influx.medium
+    const influxDb = new timestream.CfnInfluxDBCluster(this, 'InfluxDbCluster', {
       name: 'bms-influxdb-v3',
       dbInstanceType: 'db.influx.medium',
-      allocatedStorage: 20,
       organization: 'bms',
       bucket: 'sensor-readings',
       username: 'admin',
       password: influxSecret.secretValue.unsafeUnwrap(),
       publiclyAccessible: true,
-      vpcSubnetIds: vpc.selectSubnets({
-        availabilityZones: ['us-east-1b', 'us-east-1c', 'us-east-1d'],
-      }).subnetIds,
+      vpcSubnetIds: [
+        'subnet-095b8f10ae30bd5ab', // us-east-1b use1-az4
+        'subnet-07b4c89a94276357d', // us-east-1c use1-az1
+        'subnet-0eb8827acd30f8dfa', // us-east-1d use1-az6
+        'subnet-05b7668c9880501b6', // us-east-1e use1-az2
+        'subnet-090230f5b9f8f58b4', // us-east-1f use1-az5
+      ],
       vpcSecurityGroupIds: [influxSg.securityGroupId],
       port: 8181,
     });
@@ -419,6 +425,7 @@ export class BmsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'ColdBucket', { value: coldBucket.bucketName });
     new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: influxDb.attrEndpoint });
     new cdk.CfnOutput(this, 'InfluxDbId', { value: influxDb.attrId });
+    new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: influxDb.attrInfluxAuthParametersSecretArn });
     new cdk.CfnOutput(this, 'InfluxAdminSecretArn', { value: influxSecret.secretArn });
   }
 }
