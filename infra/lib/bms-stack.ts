@@ -100,27 +100,26 @@ export class BmsStack extends cdk.Stack {
 
     const influxSg = new ec2.SecurityGroup(this, 'InfluxSg', {
       vpc,
-      description: 'BMS InfluxDB port 8086',
+      description: 'BMS InfluxDB port 8181 (Arrow Flight gRPC)',
       allowAllOutbound: true,
     });
     influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
+    influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8181), 'InfluxDB v3 Arrow Flight');
 
-    const influxDb = new timestream.CfnInfluxDBCluster(this, 'InfluxDbCluster', {
+    const influxDb = new timestream.CfnInfluxDBInstance(this, 'InfluxDbInstance', {
       name: 'bms-influxdb-v3',
       dbInstanceType: 'db.influx.medium',
-      dbStorageType: 'InfluxIOIncludedT1',
       allocatedStorage: 20,
       organization: 'bms',
       bucket: 'sensor-readings',
       username: 'admin',
       password: influxSecret.secretValue.unsafeUnwrap(),
       publiclyAccessible: true,
-      vpcSubnetIds: [
-        vpc.selectSubnets({
-          availabilityZones: ['us-east-1b', 'us-east-1c', 'us-east-1d'],
-        }).subnets[0].subnetId,
-      ],
+      vpcSubnetIds: vpc.selectSubnets({
+        availabilityZones: ['us-east-1b', 'us-east-1c', 'us-east-1d'],
+      }).subnetIds,
       vpcSecurityGroupIds: [influxSg.securityGroupId],
+      port: 8181,
     });
     influxDb.node.addDependency(influxSecret);
 
@@ -132,7 +131,7 @@ export class BmsStack extends cdk.Stack {
       SIM_STATE_TABLE: simStateTable.tableName,
       ALERT_TOPIC_ARN: alertTopic.topicArn,
       COLD_BUCKET: coldBucket.bucketName,
-      INFLUX_URL: cdk.Fn.join('', [influxDb.attrEndpoint, ':8086']),
+      INFLUX_URL: cdk.Fn.join('', ['https://', influxDb.attrEndpoint, ':8181']),
     };
 
     const backendCode = lambda.Code.fromAsset(path.join(__dirname, '../../backend/dist'));
@@ -419,6 +418,7 @@ export class BmsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'SensorTableName', { value: sensorTable.tableName });
     new cdk.CfnOutput(this, 'ColdBucket', { value: coldBucket.bucketName });
     new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: influxDb.attrEndpoint });
-    new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: influxDb.attrInfluxAuthParametersSecretArn });
+    new cdk.CfnOutput(this, 'InfluxDbId', { value: influxDb.attrId });
+    new cdk.CfnOutput(this, 'InfluxAdminSecretArn', { value: influxSecret.secretArn });
   }
 }
