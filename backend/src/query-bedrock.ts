@@ -1,7 +1,7 @@
 import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { InfluxDB } from '@influxdata/influxdb-client';
+import { InfluxDBClient } from '@influxdata/influxdb3-client';
 import { APIGatewayProxyHandlerV2 } from 'aws-lambda';
 import { ZONES } from './shared/constants';
 
@@ -38,38 +38,35 @@ async function fetchHistoricalContext(): Promise<string> {
   const { INFLUX_URL, INFLUX_TOKEN } = process.env;
   if (!INFLUX_URL || !INFLUX_TOKEN) return 'Historical data unavailable (InfluxDB not configured).';
 
-  const queryApi = new InfluxDB({ url: `https://${INFLUX_URL}`, token: INFLUX_TOKEN }).getQueryApi('bms');
-  const flux = `
-    from(bucket: "sensor-readings")
-      |> range(start: -1h)
-      |> filter(fn: (r) => r._measurement == "sensor")
-      |> filter(fn: (r) => r._field == "temperature" or r._field == "co2" or r._field == "humidity")
-      |> group(columns: ["zoneId", "_field"])
-      |> mean()
+  const client = new InfluxDBClient({ host: INFLUX_URL, token: INFLUX_TOKEN });
+  const sql = `
+    SELECT "zoneId",
+           AVG(temperature) AS avg_temp,
+           AVG(co2)         AS avg_co2,
+           AVG(humidity)    AS avg_humidity
+    FROM sensor
+    WHERE time >= now() - interval '1 hour'
+    GROUP BY "zoneId"
+    ORDER BY "zoneId"
   `;
 
-  const rows: { zoneId: string; field: string; mean: number }[] = [];
-  await new Promise<void>((resolve, reject) => {
-    queryApi.queryRows(flux, {
-      next(row, tableMeta) {
-        const o = tableMeta.toObject(row);
-        rows.push({ zoneId: String(o['zoneId'] ?? ''), field: String(o['_field'] ?? ''), mean: Number(o['_value'] ?? 0) });
-      },
-      error: reject,
-      complete: resolve,
-    });
-  });
-
-  if (!rows.length) return 'No historical data available for the last hour. Simulation may not have run recently.';
-
-  const byZone: Record<string, Record<string, number>> = {};
-  for (const { zoneId, field, mean } of rows) {
-    byZone[zoneId] ??= {};
-    byZone[zoneId][field] = parseFloat(mean.toFixed(1));
+  try {
+    const byZone: Record<string, { temp: number; co2: number; humidity: number }> = {};
+    for await (const row of client.query(sql, 'sensor-readings')) {
+      const z = String(row['zoneId'] ?? '');
+      byZone[z] = {
+        temp:     parseFloat(Number(row['avg_temp'] ?? 0).toFixed(1)),
+        co2:      parseFloat(Number(row['avg_co2'] ?? 0).toFixed(0)),
+        humidity: parseFloat(Number(row['avg_humidity'] ?? 0).toFixed(1)),
+      };
+    }
+    if (!Object.keys(byZone).length) return 'No historical data available for the last hour. Simulation may not have run recently.';
+    return Object.entries(byZone)
+      .map(([z, f]) => `Zone ${z} (1h avg): temp=${f.temp}°F, CO2=${f.co2}ppm, humidity=${f.humidity}%`)
+      .join('\n');
+  } finally {
+    await client.close();
   }
-  return Object.entries(byZone)
-    .map(([z, f]) => `Zone ${z} (1h avg): temp=${f['temperature'] ?? 'N/A'}°F, CO2=${f['co2'] ?? 'N/A'}ppm, humidity=${f['humidity'] ?? 'N/A'}%`)
-    .join('\n');
 }
 
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
