@@ -57,7 +57,8 @@ _resolve_influx_creds() {
   printf 'Choice [1/2, default 1]: '
   read -r _T
   case "${_T:-1}" in
-    2) INFLUX_TARGET="aws" ;;
+    2) INFLUX_TARGET="aws"
+       printf '  ⚠  Warning: your InfluxDB Cloud instance will remain alive and may incur charges.\n' ;;
     *) INFLUX_TARGET="cloud" ;;
   esac
 
