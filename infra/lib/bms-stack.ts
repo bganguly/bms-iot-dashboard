@@ -87,15 +87,8 @@ export class BmsStack extends cdk.Stack {
     });
 
     // ── Timestream for InfluxDB ───────────────────────────────────────────
-    const vpc = ec2.Vpc.fromLookup(this, 'DefaultVpc', { isDefault: true });
-
-    const influxSg = new ec2.SecurityGroup(this, 'InfluxSg', {
-      vpc,
-      description: 'BMS InfluxDB port 8181 (Arrow Flight gRPC)',
-      allowAllOutbound: true,
-    });
-    influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8086), 'InfluxDB HTTP');
-    influxSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(8181), 'InfluxDB v3 Arrow Flight');
+    // Use the same subnets + default SG that the AWS console used for successful single-node creation.
+    // us-east-1d + us-east-1e subnets; default VPC SG (sg-03e565ddd9bc960e4).
 
     // AwsCustomResource + Provider pattern: creates a single-node v3 Core cluster by calling
     // the timestream-influxdb API directly without 'deploymentType'.
@@ -121,8 +114,8 @@ export class BmsStack extends cdk.Stack {
         '            networkType="IPV4",',
         '            publiclyAccessible=True,',
         '            port=8181,',
-        '            vpcSubnetIds=[props["vpcSubnetId"]],',
-        '            vpcSecurityGroupIds=[props["vpcSecurityGroupId"]],',
+        '            vpcSubnetIds=__import__("json").loads(props["vpcSubnetIds"]),',
+        '            vpcSecurityGroupIds=__import__("json").loads(props["vpcSecurityGroupIds"]),',
         '        )',
         '        return {"PhysicalResourceId": resp["dbClusterId"]}',
         '    if rt == "Delete":',
@@ -188,8 +181,8 @@ export class BmsStack extends cdk.Stack {
     const influxDb = new cdk.CustomResource(this, 'InfluxDbCluster', {
       serviceToken: influxProvider.serviceToken,
       properties: {
-        vpcSubnetId: 'subnet-095b8f10ae30bd5ab',
-        vpcSecurityGroupId: influxSg.securityGroupId,
+        vpcSubnetIds: JSON.stringify(['subnet-0eb8827acd30f8dfa', 'subnet-05b7668c9880501b6']),
+        vpcSecurityGroupIds: JSON.stringify(['sg-03e565ddd9bc960e4']),
       },
     });
 
