@@ -27,7 +27,7 @@ export const handler = async (event: SensorReading & { _topic?: string }) => {
 
   if (process.env.INFLUX_URL && process.env.INFLUX_TOKEN) {
     const client = new InfluxDBClient({
-      host: `https://${process.env.INFLUX_URL}`,
+      host: process.env.INFLUX_URL!,
       token: process.env.INFLUX_TOKEN,
     });
     const point = Point.measurement('sensor')

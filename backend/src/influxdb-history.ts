@@ -1,84 +1,59 @@
 import { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
-import * as https from 'https';
+import { InfluxDBClient } from '@influxdata/influxdb3-client';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Content-Type': 'application/json',
 };
 
-const RANGE_INTERVAL: Record<string, string> = {
-  '1h':  'now() - 1h',
-  '6h':  'now() - 6h',
-  '24h': 'now() - 24h',
-  '7d':  'now() - 7d',
+const RANGE_SQL: Record<string, string> = {
+  '1h':  "interval '1 hour'",
+  '6h':  "interval '6 hours'",
+  '24h': "interval '24 hours'",
+  '7d':  "interval '7 days'",
 };
 
 const MAX_ROWS: Record<string, number> = {
   '1h': 1000, '6h': 2000, '24h': 4000, '7d': 10000,
 };
 
-function httpsGet(url: string, token: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const req = https.get(url, { headers: { Authorization: `Token ${token}` } }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    });
-    req.on('error', reject);
-    req.setTimeout(10000, () => { req.destroy(); reject(new Error('timeout')); });
-  });
-}
-
 export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> => {
   const zoneId = event.pathParameters?.zoneId;
   if (!zoneId) return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'zoneId required' }) };
 
   const range = (event.queryStringParameters?.range as string) ?? '1h';
-  if (!RANGE_INTERVAL[range]) return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'range must be 1h|6h|24h|7d' }) };
+  if (!RANGE_SQL[range]) return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'range must be 1h|6h|24h|7d' }) };
 
   const { INFLUX_URL, INFLUX_TOKEN } = process.env;
   if (!INFLUX_URL || !INFLUX_TOKEN) {
     return { statusCode: 503, headers: CORS, body: JSON.stringify({ error: 'InfluxDB not configured' }) };
   }
 
-  const influxql = encodeURIComponent(
-    `SELECT time, temperature, co2, humidity FROM sensor ` +
-    `WHERE "zoneId" = '${zoneId}' AND time >= ${RANGE_INTERVAL[range]} ` +
-    `ORDER BY time LIMIT ${MAX_ROWS[range]}`
-  );
-  const url = `https://${INFLUX_URL}/query?db=sensor-readings&epoch=ms&q=${influxql}`;
+  const client = new InfluxDBClient({ host: INFLUX_URL, token: INFLUX_TOKEN });
 
-  let raw: string;
   try {
-    raw = await httpsGet(url, INFLUX_TOKEN);
+    const sql =
+      `SELECT time, temperature, co2, humidity ` +
+      `FROM sensor ` +
+      `WHERE "zoneId" = '${zoneId.replace(/'/g, "''")}' ` +
+      `AND time >= now() - ${RANGE_SQL[range]} ` +
+      `ORDER BY time ` +
+      `LIMIT ${MAX_ROWS[range]}`;
+
+    const rows: { time: string; temperature: number; co2: number; humidity: number }[] = [];
+    for await (const row of client.query(sql, 'sensor-readings')) {
+      rows.push({
+        time: new Date(Number(row['time'])).toISOString(),
+        temperature: Number(row['temperature'] ?? 0),
+        co2: Number(row['co2'] ?? 0),
+        humidity: Number(row['humidity'] ?? 0),
+      });
+    }
+
+    return { statusCode: 200, headers: CORS, body: JSON.stringify(rows) };
   } catch (err) {
-    return { statusCode: 503, headers: CORS, body: JSON.stringify({ error: 'InfluxDB unreachable', detail: String(err) }) };
+    return { statusCode: 503, headers: CORS, body: JSON.stringify({ error: 'InfluxDB query failed', detail: String(err) }) };
+  } finally {
+    await client.close();
   }
-
-  let parsed: any;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { statusCode: 502, headers: CORS, body: JSON.stringify({ error: 'Bad response from InfluxDB', raw }) };
-  }
-
-  const series = parsed?.results?.[0]?.series?.[0];
-  if (!series) {
-    return { statusCode: 200, headers: CORS, body: JSON.stringify([]) };
-  }
-
-  const colIdx = (name: string) => series.columns.indexOf(name);
-  const tIdx = colIdx('time');
-  const tempIdx = colIdx('temperature');
-  const co2Idx = colIdx('co2');
-  const humIdx = colIdx('humidity');
-
-  const rows = (series.values as any[][]).map((v) => ({
-    time: new Date(v[tIdx] as number).toISOString(),
-    temperature: Number(v[tempIdx] ?? 0),
-    co2: Number(v[co2Idx] ?? 0),
-    humidity: Number(v[humIdx] ?? 0),
-  }));
-
-  return { statusCode: 200, headers: CORS, body: JSON.stringify(rows) };
 };
