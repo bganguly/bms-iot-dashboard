@@ -86,7 +86,13 @@ export class BmsStack extends cdk.Stack {
       autoDeleteObjects: true,
     });
 
-    // ── Timestream for InfluxDB ───────────────────────────────────────────
+    // ── InfluxDB target: 'aws' (Timestream) or 'cloud' (InfluxDB Cloud Serverless) ──
+    const influxTarget = this.node.tryGetContext('influxTarget') ?? 'cloud';
+    const influxCloudUrl = this.node.tryGetContext('influxCloudUrl') ?? '';
+    const influxCloudToken = this.node.tryGetContext('influxCloudToken') ?? '';
+    const influxDatabase = this.node.tryGetContext('influxDatabase') ?? 'sensor-readings';
+
+    // ── Timestream for InfluxDB (aws target only) ─────────────────────────
     // Use the same subnets + default SG that the AWS console used for successful single-node creation.
     // us-east-1d + us-east-1e subnets; default VPC SG (sg-03e565ddd9bc960e4).
 
@@ -94,7 +100,7 @@ export class BmsStack extends cdk.Stack {
     // the timestream-influxdb API directly without 'deploymentType'.
     // CFN's CfnInfluxDBCluster forces MULTI_NODE_READ_REPLICAS (expensive); omitting deploymentType
     // via the raw API defaults to single-node (~$375/mo vs ~$1100+/mo).
-    const influxEventFn = new lambda.Function(this, 'InfluxClusterEventFn', {
+    const influxEventFn = influxTarget === 'aws' ? new lambda.Function(this, 'InfluxClusterEventFn', {
       functionName: 'bms-influx-cluster-event',
       runtime: lambda.Runtime.PYTHON_3_12,
       handler: 'index.on_event',
@@ -126,9 +132,9 @@ export class BmsStack extends cdk.Stack {
         '        return {"PhysicalResourceId": event["PhysicalResourceId"]}',
         '    return {"PhysicalResourceId": event["PhysicalResourceId"]}',
       ].join('\n')),
-    });
+    }) : undefined;
 
-    const influxIsCompleteFn = new lambda.Function(this, 'InfluxClusterIsCompleteFn', {
+    const influxIsCompleteFn = influxTarget === 'aws' ? new lambda.Function(this, 'InfluxClusterIsCompleteFn', {
       functionName: 'bms-influx-cluster-poll',
       runtime: lambda.Runtime.PYTHON_3_12,
       handler: 'index.is_complete',
@@ -160,50 +166,68 @@ export class BmsStack extends cdk.Stack {
         '        raise Exception(f"Cluster in terminal state: {status}")',
         '    return {"IsComplete": False}',
       ].join('\n')),
-    });
+    }) : undefined;
 
-    influxEventFn.addToRolePolicy(new iam.PolicyStatement({
-      actions: ['timestream-influxdb:*'],
-      resources: ['*'],
-    }));
-    influxEventFn.addToRolePolicy(new iam.PolicyStatement({
-      actions: [
-        'ec2:Describe*',
-        'ec2:CreateNetworkInterface', 'ec2:DeleteNetworkInterface',
-        'ec2:CreateNetworkInterfacePermission', 'ec2:CreateTags',
-      ],
-      resources: ['*'],
-    }));
-    influxIsCompleteFn.addToRolePolicy(new iam.PolicyStatement({
-      actions: ['timestream-influxdb:GetDbCluster'],
-      resources: ['*'],
-    }));
+    if (influxEventFn) {
+      influxEventFn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['timestream-influxdb:*'],
+        resources: ['*'],
+      }));
+      influxEventFn.addToRolePolicy(new iam.PolicyStatement({
+        actions: [
+          'ec2:Describe*',
+          'ec2:CreateNetworkInterface', 'ec2:DeleteNetworkInterface',
+          'ec2:CreateNetworkInterfacePermission', 'ec2:CreateTags',
+        ],
+        resources: ['*'],
+      }));
+    }
 
-    const influxProvider = new cr.Provider(this, 'InfluxClusterProvider', {
-      onEventHandler: influxEventFn,
-      isCompleteHandler: influxIsCompleteFn,
-      queryInterval: cdk.Duration.seconds(30),
-      totalTimeout: cdk.Duration.minutes(30),
-    });
+    if (influxIsCompleteFn) {
+      influxIsCompleteFn.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['timestream-influxdb:GetDbCluster'],
+        resources: ['*'],
+      }));
+    }
 
-    const influxDb = new cdk.CustomResource(this, 'InfluxDbCluster', {
-      serviceToken: influxProvider.serviceToken,
-      properties: {
-        vpcSubnetIds: JSON.stringify(['subnet-0eb8827acd30f8dfa', 'subnet-05b7668c9880501b6']),
-        vpcSecurityGroupIds: JSON.stringify(['sg-03e565ddd9bc960e4']),
-      },
-    });
+    const influxProvider = influxEventFn && influxIsCompleteFn
+      ? new cr.Provider(this, 'InfluxClusterProvider', {
+          onEventHandler: influxEventFn,
+          isCompleteHandler: influxIsCompleteFn,
+          queryInterval: cdk.Duration.seconds(30),
+          totalTimeout: cdk.Duration.minutes(30),
+        })
+      : undefined;
+
+    const influxDb = influxProvider
+      ? new cdk.CustomResource(this, 'InfluxDbCluster', {
+          serviceToken: influxProvider.serviceToken,
+          properties: {
+            vpcSubnetIds: JSON.stringify(['subnet-0eb8827acd30f8dfa', 'subnet-05b7668c9880501b6']),
+            vpcSecurityGroupIds: JSON.stringify(['sg-03e565ddd9bc960e4']),
+          },
+        })
+      : undefined;
 
     // ── Lambda shared env ─────────────────────────────────────────────────
-    const commonEnv = {
+    const influxUrl = influxTarget === 'aws' && influxDb
+      ? cdk.Fn.join('', ['https://', influxDb.getAttString('Endpoint'), ':8181'])
+      : influxCloudUrl;
+
+    const commonEnv: Record<string, string> = {
       SENSOR_TABLE: sensorTable.tableName,
       CONNECTIONS_TABLE: connectionsTable.tableName,
       ALERTS_TABLE: alertsTable.tableName,
       SIM_STATE_TABLE: simStateTable.tableName,
       ALERT_TOPIC_ARN: alertTopic.topicArn,
       COLD_BUCKET: coldBucket.bucketName,
-      INFLUX_URL: cdk.Fn.join('', ['https://', influxDb.getAttString('Endpoint'), ':8181']),
+      INFLUX_URL: influxUrl,
+      INFLUX_DATABASE: influxDatabase,
     };
+
+    if (influxTarget === 'cloud' && influxCloudToken) {
+      commonEnv['INFLUX_TOKEN'] = influxCloudToken;
+    }
 
     const backendCode = lambda.Code.fromAsset(path.join(__dirname, '../../backend/dist'));
 
@@ -488,8 +512,10 @@ export class BmsStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'StateMachineArn', { value: stateMachine.stateMachineArn });
     new cdk.CfnOutput(this, 'SensorTableName', { value: sensorTable.tableName });
     new cdk.CfnOutput(this, 'ColdBucket', { value: coldBucket.bucketName });
-    new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: influxDb.getAttString('Endpoint') });
-    new cdk.CfnOutput(this, 'InfluxDbId', { value: influxDb.getAttString('ClusterId') });
-    new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: influxDb.getAttString('InfluxAuthSecretArn') });
+    if (influxTarget === 'aws' && influxDb) {
+      new cdk.CfnOutput(this, 'InfluxDbEndpoint', { value: influxDb.getAttString('Endpoint') });
+      new cdk.CfnOutput(this, 'InfluxDbId', { value: influxDb.getAttString('ClusterId') });
+      new cdk.CfnOutput(this, 'InfluxAuthSecretArn', { value: influxDb.getAttString('InfluxAuthSecretArn') });
+    }
   }
 }

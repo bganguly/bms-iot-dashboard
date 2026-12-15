@@ -52,7 +52,7 @@ async function fetchHistoricalContext(): Promise<string> {
 
   try {
     const byZone: Record<string, { temp: number; co2: number; humidity: number }> = {};
-    for await (const row of client.query(sql, 'sensor-readings')) {
+    for await (const row of client.query(sql, process.env.INFLUX_DATABASE ?? 'sensor-readings')) {
       const z = String(row['zoneId'] ?? '');
       byZone[z] = {
         temp:     parseFloat(Number(row['avg_temp'] ?? 0).toFixed(1)),

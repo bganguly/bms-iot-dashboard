@@ -41,7 +41,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGateway
       `LIMIT ${MAX_ROWS[range]}`;
 
     const rows: { time: string; temperature: number; co2: number; humidity: number }[] = [];
-    for await (const row of client.query(sql, 'sensor-readings')) {
+    for await (const row of client.query(sql, process.env.INFLUX_DATABASE ?? 'sensor-readings')) {
       rows.push({
         time: new Date(Number(row['time'])).toISOString(),
         temperature: Number(row['temperature'] ?? 0),

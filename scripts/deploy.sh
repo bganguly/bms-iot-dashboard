@@ -7,10 +7,16 @@ trap _on_exit EXIT
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="$ROOT/.env.aws"
+CREDS_FILE="$ROOT/.influx-creds"
 REGION="${AWS_REGION:-us-east-1}"
 STACK_NAME="BmsStack"
 _CP=0
 _CF=0
+
+INFLUX_TARGET=""
+INFLUX_URL=""
+INFLUX_TOKEN=""
+INFLUX_DATABASE=""
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -22,6 +28,57 @@ _chk() {
   else
     printf '  [%s] FAIL  %s%s\n' "$n" "$label" "${detail:+  — $detail}"
     _CF=$(( _CF + 1 ))
+  fi
+}
+
+# ── InfluxDB target resolution ────────────────────────────────────────────────
+
+_resolve_influx_creds() {
+  if [[ -f "$CREDS_FILE" ]]; then
+    local saved_target
+    saved_target="$(grep '^INFLUX_TARGET=' "$CREDS_FILE" | cut -d= -f2- | tr -d '[:space:]')"
+    local label="AWS Timestream"
+    [[ "$saved_target" == "cloud" ]] && label="InfluxDB Cloud"
+    printf '\nReuse %s config? [Y/n]: ' "$label"
+    read -r _REUSE
+    if [[ "${_REUSE:-Y}" =~ ^[Yy]$ ]]; then
+      INFLUX_TARGET="$(grep '^INFLUX_TARGET=' "$CREDS_FILE" | cut -d= -f2-)"
+      INFLUX_URL="$(grep '^INFLUX_URL=' "$CREDS_FILE" | cut -d= -f2-)"
+      INFLUX_TOKEN="$(grep '^INFLUX_TOKEN=' "$CREDS_FILE" | cut -d= -f2-)"
+      INFLUX_DATABASE="$(grep '^INFLUX_DATABASE=' "$CREDS_FILE" | cut -d= -f2-)"
+      _ok "Loaded ${label} config from ${CREDS_FILE}"
+      return 0
+    fi
+  fi
+
+  printf '\nInfluxDB target:\n'
+  printf '  [1] InfluxDB Cloud Serverless (default)\n'
+  printf '  [2] AWS Timestream for InfluxDB\n'
+  printf 'Choice [1/2, default 1]: '
+  read -r _T
+  case "${_T:-1}" in
+    2) INFLUX_TARGET="aws" ;;
+    *) INFLUX_TARGET="cloud" ;;
+  esac
+
+  if [[ "$INFLUX_TARGET" == "cloud" ]]; then
+    printf 'InfluxDB Cloud URL: '
+    read -r INFLUX_URL
+    printf 'InfluxDB Cloud token: '
+    read -rs INFLUX_TOKEN; printf '\n'
+    printf 'InfluxDB database name [influx_test]: '
+    read -r INFLUX_DATABASE
+    INFLUX_DATABASE="${INFLUX_DATABASE:-influx_test}"
+    printf 'INFLUX_TARGET=%s\nINFLUX_URL=%s\nINFLUX_TOKEN=%s\nINFLUX_DATABASE=%s\n' \
+      "$INFLUX_TARGET" "$INFLUX_URL" "$INFLUX_TOKEN" "$INFLUX_DATABASE" > "$CREDS_FILE"
+    _ok "Saved Cloud config to ${CREDS_FILE}"
+  else
+    INFLUX_URL=""
+    INFLUX_TOKEN=""
+    INFLUX_DATABASE="sensor-readings"
+    printf 'INFLUX_TARGET=%s\nINFLUX_URL=%s\nINFLUX_DATABASE=%s\n' \
+      "$INFLUX_TARGET" "$INFLUX_URL" "$INFLUX_DATABASE" > "$CREDS_FILE"
+    _ok "Saved AWS Timestream target to ${CREDS_FILE}"
   fi
 }
 
@@ -118,7 +175,11 @@ _cdk_deploy() {
 
   _STEP="CDK deploy"
   printf '\n==> CDK deploy...\n'
-  npx cdk deploy --require-approval never --outputs-file cdk-outputs.json
+  local CDK_CONTEXT="-c influxTarget=${INFLUX_TARGET:-cloud}"
+  if [[ "${INFLUX_TARGET:-cloud}" == "cloud" ]]; then
+    CDK_CONTEXT+=" -c influxCloudUrl=${INFLUX_URL} -c influxCloudToken=${INFLUX_TOKEN} -c influxDatabase=${INFLUX_DATABASE}"
+  fi
+  npx cdk deploy --require-approval never --outputs-file cdk-outputs.json $CDK_CONTEXT
   cd "$ROOT"
 }
 
@@ -150,6 +211,7 @@ print(d.get('token') or d.get('password') or '')
 ")
 
   _STEP="set Lambda env"
+  [[ "${INFLUX_TARGET:-cloud}" == "cloud" ]] && { printf '\n  (Cloud target — INFLUX_TOKEN set via CDK context, skipping Secrets Manager step)\n'; return 0; }
   for FN_NAME in bms-iot-ingest bms-influx-history bms-query-bedrock; do
     local CURRENT_ENV UPDATED_ENV
     CURRENT_ENV=$(aws lambda get-function-configuration --function-name "$FN_NAME" \
@@ -251,6 +313,7 @@ if [[ "${TARGET:-cloud}" == "local" ]]; then
   _start_local
 else
   _check_aws_auth
+  _resolve_influx_creds
   _cdk_deploy
   _post_cdk
   _build_frontend
