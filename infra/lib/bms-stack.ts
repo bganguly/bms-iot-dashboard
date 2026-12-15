@@ -120,6 +120,8 @@ export class BmsStack extends cdk.Stack {
         '',
         'def on_event(event, context):',
         '    props = event.get("ResourceProperties", {})',
+        '    sm = boto3.client("secretsmanager")',
+        '    password = sm.get_secret_value(SecretId=props["secretArn"])["SecretString"]',
         '    client = boto3.client("timestream-influxdb")',
         '    rt = event["RequestType"]',
         '    if rt == "Create":',
@@ -129,7 +131,7 @@ export class BmsStack extends cdk.Stack {
         '            organization="bms",',
         '            bucket="sensor-readings",',
         '            username="admin",',
-        '            password=props["password"],',
+        '            password=password,',
         '            publiclyAccessible=True,',
         '            port=8181,',
         '            vpcSubnetIds=[props["vpcSubnetId"]],',
@@ -184,6 +186,10 @@ export class BmsStack extends cdk.Stack {
       actions: ['timestream-influxdb:CreateDbCluster', 'timestream-influxdb:DeleteDbCluster'],
       resources: ['*'],
     }));
+    influxEventFn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['secretsmanager:GetSecretValue'],
+      resources: [influxSecret.secretArn],
+    }));
     influxIsCompleteFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['timestream-influxdb:GetDbCluster'],
       resources: ['*'],
@@ -199,7 +205,7 @@ export class BmsStack extends cdk.Stack {
     const influxDb = new cdk.CustomResource(this, 'InfluxDbCluster', {
       serviceToken: influxProvider.serviceToken,
       properties: {
-        password: influxSecret.secretValue.unsafeUnwrap(),
+        secretArn: influxSecret.secretArn,
         vpcSubnetId: 'subnet-095b8f10ae30bd5ab',
         vpcSecurityGroupId: influxSg.securityGroupId,
       },
