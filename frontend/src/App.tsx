@@ -24,7 +24,6 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [simDataFlowing, setSimDataFlowing] = useState(false);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppingRef = useRef(false);
