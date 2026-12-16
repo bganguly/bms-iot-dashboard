@@ -23,6 +23,7 @@ export default function App() {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [simDataFlowing, setSimDataFlowing] = useState(false);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -50,6 +51,7 @@ export default function App() {
     stoppingRef.current = true;
     sessionEndedRef.current = true;
     setStopping(true);
+    setStarting(false);
     setSimDataFlowing(false);
     clearCountdown();
     if (wsIdleRef.current) {
@@ -68,6 +70,7 @@ export default function App() {
     stoppingRef.current = false;
     sessionEndedRef.current = false;
     setStopping(false);
+    setStarting(true);
     setSimDataFlowing(false);
     countdownStartedRef.current = false;
     clearCountdown();
@@ -88,6 +91,7 @@ export default function App() {
       stoppingRef.current = true;
       sessionEndedRef.current = true;
       setStopping(true);
+      setStarting(false);
       setSimDataFlowing(false);
       clearCountdown();
       if (wsIdleRef.current) {
@@ -105,6 +109,7 @@ export default function App() {
       const r = msg.data as SensorReading;
       setReadings((prev) => ({ ...prev, [r.zoneId]: r }));
       setRunning(true);
+      setStarting(false);
       setSimDataFlowing(true);
       if (wsIdleRef.current) clearTimeout(wsIdleRef.current);
       wsIdleRef.current = setTimeout(() => {
@@ -173,6 +178,7 @@ export default function App() {
   useEffect(() => {
     if (!API_URL) return;
     sessionEndedRef.current = false;
+    setStarting(true);
     startSim();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -219,12 +225,9 @@ export default function App() {
           </span>
         )}
         <div className="app-controls">
-          {running && !stopping && (
+          {running && !stopping && countdown !== null && (
             <span className="app-countdown">
-              Auto-stop{" "}
-              {simDataFlowing && countdown !== null
-                ? fmtCountdown(countdown)
-                : fmtCountdown(autoStopMins * 60)}
+              Auto-stop {fmtCountdown(countdown)}
             </span>
           )}
           <select
@@ -240,6 +243,11 @@ export default function App() {
             <button disabled className="app-btn-stopping">
               <span className="app-spinner" />
               Stopping…
+            </button>
+          ) : starting ? (
+            <button disabled className="app-btn-starting">
+              <span className="app-spinner" />
+              Getting sensor data…
             </button>
           ) : (
             <button

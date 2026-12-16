@@ -95,7 +95,8 @@
   padding: 3px 6px;
   cursor: pointer;
 }
-.app-btn-stopping {
+.app-btn-stopping,
+.app-btn-starting {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -108,7 +109,8 @@
   font-size: 0.82rem;
   cursor: not-allowed;
 }
-.app-btn-stopping .app-spinner {
+.app-btn-stopping .app-spinner,
+.app-btn-starting .app-spinner {
   width: 10px;
   height: 10px;
   border-color: rgba(156,163,175,0.3);
