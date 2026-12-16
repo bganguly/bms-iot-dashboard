@@ -163,10 +163,7 @@ export default function App() {
 
   useEffect(() => {
     if (!API_URL) return;
-    fetch(`${API_URL}/alerts?hours=24`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data: Alert[]) => setAlerts(data.slice(0, 50)))
-      .catch(() => {});
+    fetch(`${API_URL}/alerts`, { method: "DELETE" }).catch(() => {});
   }, []);
 
   useEffect(() => {

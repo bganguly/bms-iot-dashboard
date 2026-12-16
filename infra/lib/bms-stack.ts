@@ -372,7 +372,7 @@ export class BmsStack extends cdk.Stack {
     connectionsTable.grantReadWriteData(iotIngestFn);
     alertsTable.grantReadWriteData(alertProcessorFn);
     alertsTable.grantReadData(queryBedrockFn);
-    alertsTable.grantReadData(getAlertsFn);
+    alertsTable.grantReadWriteData(getAlertsFn);
     connectionsTable.grantReadData(alertProcessorFn);
     connectionsTable.grantReadData(simStartFn);
     connectionsTable.grantReadData(simStopFn);
@@ -502,7 +502,7 @@ export class BmsStack extends cdk.Stack {
     });
     httpApi.addRoutes({
       path: '/alerts',
-      methods: [apigateway.HttpMethod.GET],
+      methods: [apigateway.HttpMethod.GET, apigateway.HttpMethod.DELETE],
       integration: new apigatewayIntegrations.HttpLambdaIntegration('GetAlerts', getAlertsFn),
     });
 
