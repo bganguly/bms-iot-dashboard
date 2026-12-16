@@ -8,12 +8,14 @@ export function generateReading(zoneId: string): SensorReading {
   const hour = new Date().getHours();
   const isOccupied = hour >= 8 && hour < 18;
   const baseTemp = isOccupied ? 72 : 68;
+  const spike = Math.random() < 1 / 20;
+  const spikeDim = Math.floor(Math.random() * 3);
   return {
     zoneId,
     timestamp: Date.now(),
-    temperature: parseFloat((baseTemp + Math.random() * 20 - 5).toFixed(1)),
-    co2: Math.floor(400 + (isOccupied ? 300 : 0) + Math.random() * 400),
-    humidity: parseFloat((45 + Math.random() * 30).toFixed(1)),
+    temperature: parseFloat((spike && spikeDim === 0 ? 86 + Math.random() * 4 : baseTemp + Math.random() * 20 - 5).toFixed(1)),
+    co2: Math.floor(spike && spikeDim === 1 ? 1201 + Math.random() * 200 : 400 + (isOccupied ? 300 : 0) + Math.random() * 400),
+    humidity: parseFloat((spike && spikeDim === 2 ? 76 + Math.random() * 4 : 45 + Math.random() * 30).toFixed(1)),
     hvacState: Math.random() > 0.6 ? 'cooling' : Math.random() > 0.5 ? 'heating' : 'idle',
     occupancy: isOccupied && Math.random() > 0.2,
   };
