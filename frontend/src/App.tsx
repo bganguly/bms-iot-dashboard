@@ -51,7 +51,6 @@ export default function App() {
     sessionEndedRef.current = true;
     setStopping(true);
     setStarting(false);
-    setSimDataFlowing(false);
     clearCountdown();
     if (wsIdleRef.current) {
       clearTimeout(wsIdleRef.current);
@@ -70,7 +69,6 @@ export default function App() {
     sessionEndedRef.current = false;
     setStopping(false);
     setStarting(true);
-    setSimDataFlowing(false);
     countdownStartedRef.current = false;
     clearCountdown();
     await startSim();
@@ -91,7 +89,6 @@ export default function App() {
       sessionEndedRef.current = true;
       setStopping(true);
       setStarting(false);
-      setSimDataFlowing(false);
       clearCountdown();
       if (wsIdleRef.current) {
         clearTimeout(wsIdleRef.current);
@@ -109,11 +106,9 @@ export default function App() {
       setReadings((prev) => ({ ...prev, [r.zoneId]: r }));
       setRunning(true);
       setStarting(false);
-      setSimDataFlowing(true);
       if (wsIdleRef.current) clearTimeout(wsIdleRef.current);
       wsIdleRef.current = setTimeout(() => {
         setRunning(false);
-        setSimDataFlowing(false);
         setReadings({});
       }, WS_IDLE_MS);
       if (!countdownStartedRef.current) {
